@@ -15,6 +15,9 @@ export interface IMenuItem {
   children?: IMenuItem[],
   extra?: any,
   check?: boolean,
+  /** 可勾选的一级菜单项。 */
+  checkable?: boolean;
+  title?: string;
   key?: string; // 用于标识编译和上传配置
   /** 二级菜单是否为单选配置，默认为 true */
   selectable?: boolean;

@@ -8,8 +8,16 @@
     @if((item.children && item.children.length > 0)||(!item.children&&showInRouter(item))){
     <div class="menu-item ccenter" #menuItem (click)="itemClick(item)" (mouseenter)="showSubMenu($event, $index)"
       (mouseleave)="hideSubMenu($event, $index)"
+      [attr.role]="item.checkable ? 'menuitemcheckbox' : null"
+      [attr.aria-checked]="item.checkable ? !!item.check : null"
+      [attr.aria-disabled]="item.checkable ? !!item.disabled : null"
+      [attr.tabindex]="item.checkable ? 0 : null"
+      [attr.title]="item.title || null"
+      (keydown)="onItemKeydown($event, item)"
       [ngClass]="{'highlight': isHighlight(item.text), 'disabled': item.disabled, 'active': activeSubmenuIndex == $index, 'current': item.current}">
-      @if(item.icon){
+      @if(item.checkable){
+      <div class="icon ccenter"><input class="menu-checkbox" type="checkbox" [checked]="!!item.check" [disabled]="item.disabled" tabindex="-1" aria-hidden="true"></div>
+      } @else if(item.icon){
       <div class="icon ccenter"><i class="{{ item.icon }}"></i></div>
       }
       <div class="name ellipsis">{{ item.name | translate }}</div>

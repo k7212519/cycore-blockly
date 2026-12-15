@@ -86,6 +86,13 @@ export class MenuComponent {
     this.itemClickEvent.emit(item);
   }
 
+  onItemKeydown(event: KeyboardEvent, item: IMenuItem): void {
+    if (item.checkable && (event.key === ' ' || event.key === 'Enter')) {
+      event.preventDefault();
+      this.itemClick(item);
+    }
+  }
+
   actionClick(event: MouseEvent, action: { icon: string; action: string }, item: any) {
     event.stopPropagation();
     this.actionClickEvent.emit({ action: action.action, data: item });

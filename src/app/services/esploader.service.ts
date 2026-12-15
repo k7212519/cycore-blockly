@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { ESPLoader, Transport } from 'esptool-js';
+import { ESPLoader, Transport, FlashOptions as EspFlashOptions, FlashModeValues, FlashFreqValues, FlashSizeValues } from 'esptool-js';
+import { SerialService } from './serial.service';
 // encode 已不再需要，AT 命令由 AtCommandService 处理
 // import { encode } from 'js-base64';
 
@@ -14,7 +15,7 @@ export interface FlashProgressCallback {
  * 烧录文件
  */
 export interface FlashFile {
-  data: string;  // 文件数据（二进制字符串）
+  data: Uint8Array;
   address: number;  // 烧录地址
 }
 
@@ -23,9 +24,9 @@ export interface FlashFile {
  */
 export interface FlashOptions {
   fileArray: FlashFile[];
-  flashSize?: string;
-  flashMode?: string;
-  flashFreq?: string;
+  flashSize?: FlashSizeValues;
+  flashMode?: FlashModeValues;
+  flashFreq?: FlashFreqValues;
   eraseAll?: boolean;
   compress?: boolean;
   reportProgress?: FlashProgressCallback;
@@ -68,7 +69,7 @@ export class EspLoaderService {
   private terminalHandler: TerminalHandler | null = null;
   private isCancelled = false;  // 取消标志
 
-  constructor() { }
+  constructor(private serialService: SerialService) { }
 
   /**
    * 初始化 ESPLoader
@@ -80,11 +81,9 @@ export class EspLoaderService {
     try {
       // 请求串口权限
       if (!this.serialPort) {
-        this.serialPort = await (navigator as any).serial.requestPort({
-          filters: [
-            { usbVendorId: 0x303a, usbProductId: 0x1001 }  // XIAO ESP32S3
-          ]
-        });
+        this.serialPort = this.serialService.getBrowserPort(this.serialService.currentPort)
+          || await this.serialService.requestPort();
+        if (!this.serialPort) return false;
       }
 
       // 创建传输对象
@@ -146,7 +145,7 @@ export class EspLoaderService {
       return true;
     } catch (error) {
       console.error('[ESPLoader] 初始化失败:', error);
-      return false;
+      throw error;
     }
   }
 
@@ -177,13 +176,14 @@ export class EspLoaderService {
    * @param options 烧录选项
    * @returns Promise<boolean>
    */
-  async verifyVideoFlash(flashBytes: number, partitionData: string): Promise<void> {
+  async verifyVideoFlash(flashBytes: number, partitionData: Uint8Array): Promise<void> {
     if (!this.esploader) throw new Error('开发板未连接');
-    const actual = (await this.esploader.getFlashSize()) * 1024;
-    // esptool-js 0.5.x reports capacity in KiB.
+    const detected = await this.esploader.detectFlashSize();
+    const size = /^(\d+)(KB|MB)(?:-c1)?$/.exec(detected || '');
+    const actual = size ? Number(size[1]) * (size[2] === 'MB' ? 1024 * 1024 : 1024) : 0;
     if (!actual || actual < flashBytes) throw new Error('开发板实际 Flash 容量小于视频固件配置，已停止烧录');
     const current = await this.esploader.readFlash(0x8000, 0xc00);
-    const next = Uint8Array.from(partitionData, c => c.charCodeAt(0));
+    const next = partitionData;
     const fat = (bytes: Uint8Array): string | null => {
       const partitions: string[] = [];
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -211,7 +211,7 @@ export class EspLoaderService {
     try {
       const originalProgressCallback = options.reportProgress;
       
-      const flashOptions = {
+      const flashOptions: EspFlashOptions = {
         fileArray: options.fileArray,
         flashSize: options.flashSize || 'keep',
         flashMode: options.flashMode || 'keep',
@@ -342,10 +342,12 @@ export class EspLoaderService {
         await this.transport.disconnect();
         console.log('已断开连接');
       }
-      this.esploader = null;
-      this.transport = null;
     } catch (error) {
       console.error('断开连接失败:', error);
+    } finally {
+      this.esploader = null;
+      this.transport = null;
+      this.serialPort = null;
     }
   }
 

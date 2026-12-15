@@ -383,6 +383,7 @@ export class HeaderComponent implements OnDestroy {
   }
 
   selectPort(item) {
+    if (item.disabled) return;
     if (item.action) {
       this.process(item)
       return
@@ -406,20 +407,7 @@ export class HeaderComponent implements OnDestroy {
       ];
     }
 
-    if (this.platformService.supportsWebSerial()) {
-      portList0.push({
-        name: '选择新端口...',
-        icon: 'fa-light fa-plus',
-        action: 'request-web-serial-port'
-      });
-    } else {
-      portList0.push({
-        name: '当前浏览器不支持烧录',
-        text: '请使用支持 Web Serial 的浏览器连接开发板',
-        icon: 'fa-light fa-browser',
-        disabled: true,
-      });
-    }
+    portList0.push(...this.serialService.getPortSelectionItems());
     portList0.push({ sep: true });
 
     if (this.projectService.isServerProject) {
@@ -487,9 +475,13 @@ export class HeaderComponent implements OnDestroy {
   }
 
   async requestWebSerialPort() {
-    const port = await this.serialService.requestPort();
-    if (port) {
-      await this.getDevicePortList();
+    try {
+      const port = await this.serialService.requestPort();
+      if (port) {
+        await this.getDevicePortList();
+      }
+    } catch (error) {
+      this.message.error(`选择端口失败: ${(error as any)?.message || error}`);
     }
   }
 
@@ -626,6 +618,9 @@ export class HeaderComponent implements OnDestroy {
         break;
       case 'request-web-serial-port':
         await this.requestWebSerialPort();
+        break;
+      case 'toggle-web-usb':
+        this.serialService.useWebUsb = !this.serialService.useWebUsb;
         break;
       default:
         console.log('未处理的操作:', item.action);

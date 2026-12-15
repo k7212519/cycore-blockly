@@ -1,11 +1,12 @@
 import { Injectable } from '@angular/core';
 import { ProjectService } from './project.service';
-import { EspLoaderService, FlashFile, TerminalHandler } from './esploader.service';
+import { EspLoaderService, FlashFile, FlashOptions, TerminalHandler } from './esploader.service';
 import { NoticeService } from './notice.service';
 import { LogService } from './log.service';
 import { ActionState } from './ui.service';
 import { SerialService } from './serial.service';
 import { ProcessState, WorkflowService } from './workflow.service';
+import { SerialMonitorService } from '../tools/serial-monitor/serial-monitor.service';
 
 @Injectable({
   providedIn: 'root'
@@ -20,7 +21,8 @@ export class ServerFlashService {
     private noticeService: NoticeService,
     private logService: LogService,
     private serialService: SerialService,
-    private workflowService: WorkflowService
+    private workflowService: WorkflowService,
+    private serialMonitorService: SerialMonitorService
   ) { }
 
   cancel(): void {
@@ -84,7 +86,7 @@ export class ServerFlashService {
       this.throwIfCancelled();
       fileArray.push({
         address: file.address,
-        data: this.arrayBufferToBinaryString(buffer)
+        data: new Uint8Array(buffer)
       });
     }
 
@@ -106,6 +108,11 @@ export class ServerFlashService {
     });
 
     try {
+      // 等待监视器完成 reader/writer 和 USB 接口释放，再交给 esptool。
+      if (!await this.serialMonitorService.disconnect()) {
+        throw new Error('串口监视器未能释放端口，请关闭串口后重试');
+      }
+      this.throwIfCancelled();
       const initialized = await this.espLoaderService.initializeWithPort(
         serialPort,
         uploadConfig.baudRate,
@@ -231,22 +238,24 @@ export class ServerFlashService {
     return 'hard_reset';
   }
 
-  private toFlashMode(value: any): string {
+  private toFlashMode(value: any): FlashOptions['flashMode'] {
     const normalized = String(value || 'keep').toLowerCase();
-    return ['keep', 'qio', 'qout', 'dio', 'dout'].includes(normalized) ? normalized : 'keep';
+    return ['keep', 'qio', 'qout', 'dio', 'dout'].includes(normalized) ? normalized as FlashOptions['flashMode'] : 'keep';
   }
 
-  private toFlashFreq(value: any): string {
+  private toFlashFreq(value: any): FlashOptions['flashFreq'] {
     const normalized = String(value || 'keep').toLowerCase().replace('mhz', 'm');
-    return ['keep', '40m', '26m', '20m', '80m'].includes(normalized) ? normalized : 'keep';
+    return ['keep', '40m', '26m', '20m', '80m'].includes(normalized) ? normalized as FlashOptions['flashFreq'] : 'keep';
   }
 
-  private toFlashSize(value: any): string {
+  private toFlashSize(value: any): FlashOptions['flashSize'] {
     const normalized = String(value || 'keep').toUpperCase();
     if (normalized === 'KEEP') {
       return 'keep';
     }
-    return ['1MB', '2MB', '4MB', '8MB', '16MB'].includes(normalized) ? normalized : 'keep';
+    if (normalized === 'DETECT') return 'detect';
+    return ['256KB', '512KB', '1MB', '2MB', '4MB', '8MB', '16MB', '32MB', '64MB', '128MB'].includes(normalized)
+      ? normalized as FlashOptions['flashSize'] : 'keep';
   }
 
   private toBoolean(value: any, fallback: boolean): boolean {
@@ -259,25 +268,15 @@ export class ServerFlashService {
     return ['1', 'true', 'yes', 'on', 'enable', 'enabled'].includes(String(value).toLowerCase());
   }
 
-  private arrayBufferToBinaryString(buffer: ArrayBuffer): string {
-    const bytes = new Uint8Array(buffer);
-    const chunkSize = 0x8000;
-    let result = '';
-    for (let index = 0; index < bytes.length; index += chunkSize) {
-      const chunk = bytes.subarray(index, index + chunkSize);
-      result += String.fromCharCode(...chunk);
-    }
-    return result;
-  }
 }
 
 interface BrowserUploadConfig {
   baudRate: number;
   beforeReset: 'default_reset' | 'usb_reset' | 'no_reset' | 'no_reset_no_sync';
   afterReset: 'hard_reset' | 'soft_reset' | 'no_reset' | 'no_reset_stub';
-  flashMode: string;
-  flashFreq: string;
-  flashSize: string;
+  flashMode: FlashOptions['flashMode'];
+  flashFreq: FlashOptions['flashFreq'];
+  flashSize: FlashOptions['flashSize'];
   eraseAll: boolean;
   compress: boolean;
 }

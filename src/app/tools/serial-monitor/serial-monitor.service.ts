@@ -1,5 +1,5 @@
-import { Injectable, NgZone } from '@angular/core';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { Injectable, NgZone, OnDestroy } from '@angular/core';
+import { BehaviorSubject, Subject, Subscription } from 'rxjs';
 import { Buffer } from 'buffer';
 import { SerialService } from '../../services/serial.service';
 import { NzMessageService } from 'ng-zorro-antd/message';
@@ -8,7 +8,7 @@ import { ConfigService } from '../../services/config.service';
 @Injectable({
   providedIn: 'root'
 })
-export class SerialMonitorService {
+export class SerialMonitorService implements OnDestroy {
   // Web Serial 默认缓冲区很小。适当放大缓冲区可减少高波特率下的 read() 回调数量。
   private static readonly SERIAL_BUFFER_SIZE = 64 * 1024;
   // 单条记录保持有界，避免一个虚拟列表项内部包含过多文本或 DOM 节点。
@@ -47,6 +47,8 @@ export class SerialMonitorService {
   private lastDataTime = 0;
   private firstDataTime = 0; // 当前记录首次接收数据的时间
   private isConnected = false;
+  private disconnectTask: Promise<boolean> | null = null;
+  private portChangesSubscription: Subscription;
 
   // 串口监视器不需要逐块刷新；10fps 足以保持实时感，并显著减少渲染和滚动次数。
   private static readonly UPDATE_INTERVAL_MS = 100;
@@ -75,6 +77,17 @@ export class SerialMonitorService {
     private ngZone: NgZone
   ) {
     this.loadQuickSendList();
+    this.portChangesSubscription = this.serialService.portsChanged$.subscribe(() => {
+      if (this.serialPort && !Array.from(this.serialService.browserPortsMap.values()).includes(this.serialPort)) {
+        void this.disconnect();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.portChangesSubscription.unsubscribe();
+    void this.disconnect();
+    if (this.updateTimer !== null) clearTimeout(this.updateTimer);
   }
 
   /**
@@ -91,7 +104,8 @@ export class SerialMonitorService {
    * @param options 串口配置选项 {path, baudRate, ...}
    */
   async connect(options: any): Promise<boolean> {
-    if (this.isConnected) {
+    if (this.disconnectTask) await this.disconnectTask;
+    if (this.serialPort) {
       await this.disconnect();
     }
 
@@ -112,7 +126,7 @@ export class SerialMonitorService {
       this.connectionStatus.next(true);
       // reader.read() 的完成频率由浏览器和驱动决定。整个读取循环放在 Zone 外，
       // 避免 Windows 上小数据块导致每次 read() 都触发 Angular 全局变更检测。
-      this.readLoopTask = this.ngZone.runOutsideAngular(() => this.readLoop());
+      this.readLoopTask = this.ngZone.runOutsideAngular(() => this.readLoop(this.serialPort));
       this.appendDataItem({
         time: new Date().toLocaleTimeString(),
         data: Buffer.from(`[串口已连接: ${options.path} ${options.baudRate}波特]`),
@@ -126,6 +140,9 @@ export class SerialMonitorService {
       this.message.error(`连接串口失败: ${error.message || error}`);
       this.isConnected = false;
       this.connectionStatus.next(false);
+      const port = this.serialPort;
+      this.serialPort = null;
+      await port?.close().catch(() => {});
       return false;
     }
   }
@@ -133,10 +150,11 @@ export class SerialMonitorService {
   /**
    * 设置数据监听器
    */
-  private async readLoop(): Promise<void> {
-    while (this.isConnected && this.serialPort?.readable) {
-      const reader = this.serialPort.readable.getReader();
+  private async readLoop(port: any): Promise<void> {
+    while (this.isConnected && this.serialPort === port && port.readable) {
+      const reader = port.readable.getReader();
       this.reader = reader;
+      let recoverable = false;
       try {
         while (this.isConnected) {
           const { value, done } = await reader.read();
@@ -144,6 +162,7 @@ export class SerialMonitorService {
           if (value?.byteLength) this.processReceivedData(value);
         }
       } catch (error) {
+        recoverable = ['BufferOverrunError', 'FramingError', 'BreakError', 'ParityError'].includes(error?.name);
         if (this.isConnected) {
           console.error('读取串口数据失败:', error);
         }
@@ -157,6 +176,11 @@ export class SerialMonitorService {
           // ignore release errors while the browser is tearing down the stream
         }
       }
+      if (!recoverable) break;
+    }
+    if (this.isConnected && this.serialPort === port) {
+      // USB 拔线或永久读取错误必须结束会话，不能反复读取已出错的流。
+      this.ngZone.run(() => { void this.disconnect(); });
     }
   }
 
@@ -270,7 +294,7 @@ export class SerialMonitorService {
         ? Buffer.concat([this.pendingErrorTail, appendedData])
         : appendedData;
       this.pendingItem.isError = errorProbe.includes('error:');
-      this.pendingErrorTail = errorProbe.subarray(Math.max(0, errorProbe.length - 5));
+      this.pendingErrorTail = Buffer.from(errorProbe.subarray(Math.max(0, errorProbe.length - 5)));
     }
 
     this.pendingChunks = [];
@@ -387,7 +411,14 @@ export class SerialMonitorService {
   /**
    * 断开串口连接
    */
-  async disconnect(): Promise<boolean> {
+  disconnect(): Promise<boolean> {
+    if (!this.disconnectTask) {
+      this.disconnectTask = this.closePort().finally(() => { this.disconnectTask = null; });
+    }
+    return this.disconnectTask;
+  }
+
+  private async closePort(): Promise<boolean> {
     // 合并剩余的待处理数据分块
     this.flushPendingChunks();
     this.pendingItem = null;
@@ -395,7 +426,7 @@ export class SerialMonitorService {
     this.pendingBytes = 0;
     this.pendingErrorTail = Buffer.alloc(0);
 
-    if (!this.isConnected || !this.serialPort) {
+    if (!this.serialPort) {
       return true;
     }
 

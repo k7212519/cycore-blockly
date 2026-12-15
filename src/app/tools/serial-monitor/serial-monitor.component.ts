@@ -143,6 +143,7 @@ export class SerialMonitorComponent {
   currentPort;
   currentBaudRate = '9600';
   currentUrl;
+  private isDestroyed = false;
 
   // 添加高级串口设置相关属性
   dataBits = '8';
@@ -198,6 +199,20 @@ export class SerialMonitorComponent {
   }
 
   ngAfterViewInit() {
+    this.serialMonitorService.connectionStatus
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(connected => {
+        this.switchValue = connected;
+        this.cd.detectChanges();
+      });
+    this.serialService.portsChanged$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (this.currentPort && !this.serialService.getBrowserPort(this.currentPort)) this.currentPort = null;
+        if (!this.currentPort) this.currentPort = this.serialService.currentPort;
+        if (this.showPortList) void this.getDevicePortList();
+        this.cd.detectChanges();
+      });
     this.serialMonitorService.dataUpdated
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((data) => {
@@ -328,6 +343,7 @@ export class SerialMonitorComponent {
   }
 
   ngOnDestroy() {
+    this.isDestroyed = true;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
     }
@@ -383,6 +399,10 @@ export class SerialMonitorComponent {
         }
       ]
     }
+    this.portList.push(...this.serialService.getPortSelectionItems());
+    setTimeout(() => {
+      if (!this.isDestroyed) this.cd.detectChanges();
+    }, 0);
   }
 
   closePortList() {
@@ -390,7 +410,25 @@ export class SerialMonitorComponent {
     this.cd.detectChanges();
   }
 
-  selectPort(portItem) {
+  async selectPort(portItem) {
+    if (portItem.disabled) return;
+    if (portItem.action === 'toggle-web-usb') {
+      this.serialService.useWebUsb = !this.serialService.useWebUsb;
+      return;
+    }
+    if (portItem.action === 'request-web-serial-port') {
+      try {
+        const port = await this.serialService.requestPort();
+        if (port) {
+          this.currentPort = this.serialService.currentPort;
+          this.saveSerialConfig();
+          await this.getDevicePortList();
+        }
+      } catch (error) {
+        this.message.error(`选择端口失败: ${(error as any)?.message || error}`);
+      }
+      return;
+    }
     this.currentPort = portItem.name;
     this.closePortList();
     this.saveSerialConfig();

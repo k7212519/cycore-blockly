@@ -57,6 +57,14 @@
       flex-shrink: 0;
     }
 
+    .menu-checkbox {
+      pointer-events: none;
+      margin: 0;
+      width: 14px;
+      height: 14px;
+      accent-color: #61afef;
+    }
+
     .text {
       margin-left: auto;
       padding-left: 10px;
