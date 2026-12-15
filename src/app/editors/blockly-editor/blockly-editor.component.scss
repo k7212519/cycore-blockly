@@ -39,7 +39,11 @@ blockly-main {
         color 160ms ease,
         background 160ms ease;
 
-    &:hover {
+    &:disabled {
+        cursor: wait;
+    }
+
+    &:enabled:hover {
         color: #2a74ff;
     }
 }
@@ -58,7 +62,7 @@ blockly-main {
     border-top-color: var(--border-color);
     box-shadow: 0 -8px 20px rgba(59, 78, 116, 0.07);
 
-    &:hover {
+    &:enabled:hover {
         color: #3047b7;
     }
 }

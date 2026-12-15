@@ -1,9 +1,10 @@
 @if (devmode) {
 <blockly-main [devmode]="devmode"></blockly-main>
-<div class="lib-mangager-btn ccenter" (click)="openProjectManager()">
-  {{ "LIB_MANAGER.TITLE" | translate }}
-</div>
 }
+<button type="button" class="lib-mangager-btn ccenter"
+  [disabled]="!projectReady" (click)="openProjectManager()">
+  {{ "LIB_MANAGER.TITLE" | translate }}
+</button>
 @if (developerMode) {
 <app-dev-tool></app-dev-tool>
 }

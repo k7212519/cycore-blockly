@@ -142,7 +142,7 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   async loadServerProject(projectId: string) {
     this.projectService.currentProjectId = projectId;
-    const projectInfo = await this.projectService.getServerProject(projectId);
+    const projectInfo = await this.projectService.getEditorProject(projectId);
     const packageJson = projectInfo.packageJson || {};
     this.browserService.setTitle(`CYCORE-MCU-DevCloud - ${packageJson.nickname || packageJson.name || projectInfo.name}`);
     this.projectService.currentPackageData = packageJson;
@@ -160,7 +160,7 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private async loadProfessionalBoardContext(): Promise<void> {
     try {
-      const boardConfig = await this.projectService.getBoardJson();
+      const boardConfig = await this.projectService.getBoardJson(this.projectService.currentPackageData);
       this.projectService.currentBoardConfig = boardConfig;
       this.blocklyService.boardConfig = boardConfig;
       window['boardConfig'] = boardConfig;

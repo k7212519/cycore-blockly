@@ -61,3 +61,49 @@ describe('ProjectService macro mutations', () => {
     expect(save).not.toHaveBeenCalled();
   });
 });
+
+describe('ProjectService editor initialization', () => {
+  let service: ProjectService;
+  const project = {
+    projectId: 'a', editor: 'blockly', name: 'demo',
+    packageJson: { name: 'demo', dependencies: { '@aily-project/board-test': '1' } },
+  };
+
+  beforeEach(() => {
+    service = Object.assign(Object.create(ProjectService.prototype), {
+      currentProjectIdSubject: new BehaviorSubject(''),
+      currentProjectPathSubject: new BehaviorSubject(''),
+      stateSubject: new BehaviorSubject('default'),
+      uiService: { closeTerminal: () => {} },
+      router: { navigate: async () => true },
+    });
+    spyOn(service, 'getServerProject').and.resolveTo(project);
+  });
+
+  it('reads details once through navigation and board initialization, then fetches fresh data', async () => {
+    const read = spyOn(service, 'readServerFile').and.resolveTo('{}');
+    await service.projectOpenById('a');
+    const info = await service.getEditorProject('a');
+    await service.getBoardJson(info.packageJson);
+    expect(read).toHaveBeenCalledOnceWith('node_modules/@aily-project/board-test/board.json');
+    expect(service.getServerProject).toHaveBeenCalledOnceWith('a');
+
+    await service.getEditorProject('a');
+    expect(service.getServerProject).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetches details on direct entry and never reuses another project', async () => {
+    await service.getEditorProject('a');
+    await service.projectOpenById('a');
+    await service.getEditorProject('b');
+    expect(service.getServerProject).toHaveBeenCalledWith('b');
+    expect(service.getServerProject).toHaveBeenCalledTimes(3);
+  });
+
+  it('discards details when navigation is cancelled', async () => {
+    (service as any).router.navigate = async () => false;
+    await service.projectOpenById('a');
+    await service.getEditorProject('a');
+    expect(service.getServerProject).toHaveBeenCalledTimes(2);
+  });
+});

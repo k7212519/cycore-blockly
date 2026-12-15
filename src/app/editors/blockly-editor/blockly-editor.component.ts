@@ -38,7 +38,8 @@ export class BlocklyEditorComponent implements OnInit, OnDestroy {
   showLibraryManager = false;
   private unregisterSvgExportAction?: () => void;
 
-  devmode;
+  devmode?: string;
+  projectReady = false;
 
   get developerMode() {
     return this.configService.isDevMode;
@@ -106,11 +107,12 @@ export class BlocklyEditorComponent implements OnInit, OnDestroy {
   }
 
   async loadServerProject(projectId: string) {
+    this.projectReady = false;
     this.projectService.currentProjectId = projectId;
     const projectPath = this.projectService.serverProjectPath(projectId);
     this._projectService.currentProjectPath = projectPath;
 
-    const projectInfo = await this.projectService.getServerProject(projectId);
+    const projectInfo = await this.projectService.getEditorProject(projectId);
     const packageJson = projectInfo.packageJson || {};
     this.devmode = packageJson.devmode || 'arduino';
     this.browserService.setTitle(`CYCORE-MCU-DevCloud - ${packageJson.nickname || packageJson.name || projectInfo.name}`);
@@ -124,7 +126,7 @@ export class BlocklyEditorComponent implements OnInit, OnDestroy {
       state: 'doing',
       text: this.translate.instant('BLOCKLY_EDITOR.LOADING_BOARD_CONFIG'),
     });
-    const boardJson = await this.projectService.getBoardJson();
+    const boardJson = await this.projectService.getBoardJson(packageJson);
     this.projectService.currentBoardConfig = boardJson;
     this.blocklyService.boardConfig = boardJson;
     window['boardConfig'] = boardJson;
@@ -149,12 +151,13 @@ export class BlocklyEditorComponent implements OnInit, OnDestroy {
       state: 'done',
       text: this.translate.instant('BLOCKLY_EDITOR.PROJECT_LOAD_SUCCESS'),
     });
+    this.projectReady = true;
     this.projectService.stateSubject.next('loaded');
     this.checkBlocklyOnboarding();
   }
 
   openProjectManager(event?: MouseEvent) {
-    if (this.blocklyService.checkAiWaiting()) {
+    if (!this.projectReady || !this.blocklyService.workspace || this.blocklyService.checkAiWaiting()) {
       return;
     }
     // hideChaff 会关闭所有打开的下拉、输入、WidgetDiv 和 DropDownDiv

@@ -298,6 +298,18 @@ export class ProjectService {
     return this.projectOpenById(projectId);
   }
 
+  // 只交接本次路由跳转的数据，不缓存后续编辑、保存时的读取。
+  private openingProject?: ServerProjectInfo;
+
+  async getEditorProject(projectId: string): Promise<ServerProjectInfo> {
+    if (this.openingProject?.projectId === projectId) {
+      const project = this.openingProject;
+      this.openingProject = undefined;
+      return project;
+    }
+    return this.getServerProject(projectId);
+  }
+
   async projectOpenById(projectId: string) {
     if (!projectId) {
       this.message.error('项目 ID 为空');
@@ -310,10 +322,18 @@ export class ProjectService {
     this.currentProjectId = projectId;
     this.currentPackageData = projectInfo.packageJson || { name: projectInfo.name };
     const editorRoute = projectInfo.editor === 'code' ? '/main/code-editor' : '/main/blockly-editor';
-    this.router.navigate([editorRoute], {
-      queryParams: { projectId },
-      replaceUrl: true
-    });
+    this.openingProject = projectInfo;
+    let navigated = false;
+    try {
+      navigated = await this.router.navigate([editorRoute], {
+        queryParams: { projectId },
+        replaceUrl: true
+      });
+    } finally {
+      if (!navigated && this.openingProject === projectInfo) {
+        this.openingProject = undefined;
+      }
+    }
   }
 
   // 保存项目
@@ -336,6 +356,7 @@ export class ProjectService {
 
 
   async close(navigate = true) {
+    this.openingProject = undefined;
     this.currentProjectPath = '';
     this.currentProjectId = '';
     this.currentPackageData = {
@@ -567,9 +588,9 @@ export class ProjectService {
   }
 
   // 获取开发板名称
-  async getBoardModule() {
-    const prjPackageJson = await this.getPackageJson();
-    return Object.keys(prjPackageJson.dependencies).find(dep => dep.startsWith('@aily-project/board-'));
+  async getBoardModule(packageJson?: ProjectPackageData) {
+    const prjPackageJson = packageJson ?? await this.getPackageJson();
+    return Object.keys(prjPackageJson?.dependencies ?? {}).find(dep => dep.startsWith('@aily-project/board-'));
   }
 
   async loadServerBoards(): Promise<ServerBoardInfo[]> {
@@ -1065,8 +1086,8 @@ export class ProjectService {
   }
 
   // 获取开发板配置文件board.json
-  async getBoardJson() {
-    const boardModule = await this.getBoardModule();
+  async getBoardJson(packageJson?: ProjectPackageData) {
+    const boardModule = await this.getBoardModule(packageJson);
     if (!boardModule) {
       throw new Error('未找到开发板模块');
     }
