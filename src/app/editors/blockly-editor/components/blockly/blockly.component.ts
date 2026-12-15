@@ -55,7 +55,6 @@ import * as BlockDynamicConnection from '@blockly/block-dynamic-connection';
 import { CommonModule } from '@angular/common';
 import { BitmapUploadService } from '../../services/bitmap-upload.service';
 import { ImageUploadDialogComponent } from './components/image-upload-dialog/image-upload-dialog.component';
-import { HttpErrorResponse } from '@angular/common/http';
 import { ConfigService } from '../../../../services/config.service';
 import { NoticeService } from '../../../../services/notice.service';
 import { Minimap } from '@blockly/workspace-minimap';
@@ -498,6 +497,7 @@ export class BlocklyComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.componentDestroyed = true;
+    this.restoreConsoleError?.();
     if (this.rootColourFrame !== null) {
       cancelAnimationFrame(this.rootColourFrame);
     }
@@ -555,70 +555,30 @@ export class BlocklyComponent implements OnInit, OnDestroy {
     });
   }
 
+  private restoreConsoleError?: () => void;
+
+  // Blockly 直接通过 console.error 报告部分积木定义错误。仅将这些错误转为编辑器通知。
+  private listenForBlockDefinitionErrors(): void {
+    const originalError = console.error;
+    const reportError = (...args: unknown[]) => {
+      originalError.apply(console, args);
+      const message = args.filter(arg => typeof arg === 'string' || arg instanceof Error).join(' ');
+      const title = message.includes('Invalid block definition') ? '无效的块定义'
+        : message.includes('Invalid default type') ? '无效的默认类型' : '';
+      if (title) {
+        this.noticeService.update({ title, text: message, detail: message, state: 'error', setTimeout: 99000 });
+      }
+    };
+    console.error = reportError;
+    this.restoreConsoleError = () => {
+      if (console.error === reportError) console.error = originalError;
+    };
+  }
+
   ngAfterViewInit(): void {
-    // this.blocklyService.init();
     setTimeout(async () => {
-      // 禁用blockly的警告
-      console.warn = (function (originalWarn) {
-        return function (msg) {
-          const message = typeof msg === 'string' ? msg : '';
-          // 过滤掉块重定义的警告
-          if (message.includes('overwrites previous definition')) {
-            return;
-          }
-          if (message.includes('CodeGenerator init was not called before blockToCode was called.')) {
-            return;
-          }
-          // 保留其他警告
-          originalWarn.apply(console, arguments);
-        };
-      })(console.warn);
-      // 添加递归保护标志，防止无限递归调用
-      let isHandlingError = false;
-      console.error = ((originalError) => {
-        return (message, ...args) => {
-          // 防止递归调用
-          if (isHandlingError) {
-            originalError.apply(console, [message, ...args]);
-            return;
-          }
-
-          isHandlingError = true;
-          try {
-            console.log(message, ...args);
-            // 保留原始错误输出功能
-            originalError.apply(console, arguments);
-            // 处理特定错误
-            if (args[0] instanceof HttpErrorResponse) {
-              // console.log('HTTP错误:', args[0]);
-              return;
-            }
-            let errorMessage = message + '   ' + args.join('\n');
-
-            // 常见错误1：Invalid block definition
-            let title = message;
-            let text = args.join('\n');
-            if (errorMessage.includes('Invalid block definition')) {
-              title = '无效的块定义';
-            }
-            if (errorMessage.includes('Invalid default type')) {
-              title = '无效的默认类型';
-            }
-            if (text.startsWith("TypeError: ")) {
-              text = text.substring("TypeError: ".length);
-            }
-            this.noticeService.update({
-              title,
-              text,
-              detail: errorMessage,
-              state: 'error',
-              setTimeout: 99000,
-            });
-          } finally {
-            isHandlingError = false;
-          }
-        };
-      })(console.error);
+      if (this.componentDestroyed) return;
+      this.listenForBlockDefinitionErrors();
 
       // 根据当前语言设置 Blockly locale
       const currentLang = this.translateService.currentLang || 'zh_cn';
@@ -940,8 +900,6 @@ export class BlocklyComponent implements OnInit, OnDestroy {
   }
 
   initDevMode() {
-    console.log('DEV MODE: ', this.devmode);
-
     switch (this.devmode) {
       case 'arduino':
         window['Arduino'] = <any>arduinoGenerator;
@@ -1149,7 +1107,6 @@ export class BlocklyComponent implements OnInit, OnDestroy {
         // Extract #include and #define, check for changes
         const currentDependencies = this.extractDependencies(code);
         if (currentDependencies !== this.previousDependencies) {
-          console.log('currentDependencies: ', currentDependencies);
           this.blocklyService.dependencySubject.next(currentDependencies);
           this.previousDependencies = currentDependencies;
         }

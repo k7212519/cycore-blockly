@@ -92,7 +92,6 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.activatedRoute.queryParams.subscribe(params => {
       if (params['projectId']) {
-        console.log('project id', params['projectId']);
         try {
           this.loadServerProject(params['projectId']);
         } catch (error) {
@@ -108,9 +107,6 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     this.saveStateTimer = setInterval(() => {
       this.saveCurrentTabState();
     }, 5000);
-
-    window.history.replaceState(null, '', window.location.href);
-    window.history.pushState(null, '', window.location.href);
   }
 
   ngOnDestroy(): void {

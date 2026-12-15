@@ -108,7 +108,10 @@ export class LibManagerComponent implements OnDestroy {
     if (this.projectService.isServerProject) {
       this.requestServerLibraryPage();
     } else {
-      this._libraryList = this.process(this.configService.libraryList || []);
+      const libraries = this.configService.libraryList.length
+        ? this.configService.libraryList
+        : await this.configService.loadLibraryList();
+      this._libraryList = this.process(libraries);
       this.libraryList = this.applyLocalization(await this.checkInstalled());
       this.cd.detectChanges();
     }

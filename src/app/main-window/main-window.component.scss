@@ -1,9 +1,5 @@
 @use "../components/tool-container/tool-container.component.scss";
 
-iframe {
-  display: none;
-}
-
 .main-window-box {
   --floating-header-height: 62px;
   --floating-header-safe-top: 74px;

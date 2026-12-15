@@ -55,6 +55,7 @@ export class ToolboxSearchCategory extends Blockly.ToolboxCategory {
     const dom = super.createDom_();
     this.searchField = document.createElement('input');
     this.searchField.type = 'search';
+    this.searchField.name = 'blockly-toolbox-search';
     this.searchField.placeholder = 'Search';
     this.searchField.spellcheck = false;
     this.searchField.classList.add("search-box");

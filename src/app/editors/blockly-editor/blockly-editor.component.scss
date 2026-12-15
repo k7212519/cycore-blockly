@@ -2,6 +2,10 @@
     --blockly-floating-toolbox-width: 172px;
     --blockly-floating-toolbox-inset: 12px;
     --blockly-floating-toolbox-bottom-gap: 10px;
+    // 让绝对定位的库管理按钮以整个工作区为参照，避免行内盒被 blockly-main 分割。
+    display: block;
+    width: 100%;
+    height: 100%;
     position: relative;
 }
 

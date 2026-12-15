@@ -4,7 +4,7 @@
             <i class="fa-regular fa-chevron-left"></i>
         </div>
         <nz-input-group [nzSuffix]="suffixIconSearch" [nzSize]="'small'">
-            <input type="text" nz-input [placeholder]="'LIB_MANAGER.SEARCH_LIBRARY' | translate" [(ngModel)]="keyword"
+            <input name="library-search" type="text" nz-input [placeholder]="'LIB_MANAGER.SEARCH_LIBRARY' | translate" [(ngModel)]="keyword"
                 (ngModelChange)="onSearchInput()" />
         </nz-input-group>
         <ng-template #suffixIconSearch>

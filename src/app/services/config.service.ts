@@ -1,8 +1,8 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpBackend, HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { lastValueFrom, Subject } from 'rxjs';
-import { API, getApiBaseUrl, setRegistryUrl, setToolWebUrl } from '../configs/api.config';
+import { getApiBaseUrl, setRegistryUrl, setToolWebUrl } from '../configs/api.config';
 
 @Injectable({
   providedIn: 'root',
@@ -16,29 +16,10 @@ export class ConfigService {
   /** 配置重新加载完成时发出，供 blockly 等组件实时应用新配置 */
   configReloaded$ = new Subject<void>();
   
-  // 数据加载状态标识
-  private _isDataReady = false;
-  
-  // 测试用：模拟慢速加载（毫秒），设为0禁用
-  private readonly SIMULATE_SLOW_LOADING = 0; // 改为2000可以看到loading效果
-  
-  /**
-   * 检查boards和libraries数据是否已加载完成
-   */
+  private initialized = false;
+
   get isDataReady(): boolean {
-    const ready = this._isDataReady && 
-           (this.boardDict && Object.keys(this.boardDict).length > 0) &&
-           (this.libraryDict && Object.keys(this.libraryDict).length > 0);
-    
-    if (!ready) {
-      console.log('[ConfigService] isDataReady=false', {
-        _isDataReady: this._isDataReady,
-        boardDictSize: Object.keys(this.boardDict || {}).length,
-        libraryDictSize: Object.keys(this.libraryDict || {}).length
-      });
-    }
-    
-    return ready;
+    return this.boardList.length > 0 && this.libraryList.length > 0;
   }
 
   /**
@@ -52,13 +33,15 @@ export class ConfigService {
     return !!devmode;
   }
 
-  constructor(
-    private http: HttpClient,
-    private message: NzMessageService
-  ) { }
+  // 第三方公开目录不应携带云平台登录令牌，也无需触发认证预检。
+  private readonly catalogHttp: HttpClient;
+
+  constructor(backend: HttpBackend, private message: NzMessageService) {
+    this.catalogHttp = new HttpClient(backend);
+  }
 
   async init() {
-    if (this._isDataReady) {
+    if (this.initialized) {
       return;
     }
     const stored = localStorage.getItem(ConfigService.STORAGE_KEY);
@@ -68,15 +51,7 @@ export class ConfigService {
     setRegistryUrl(this.getCurrentNpmRegistry());
     setToolWebUrl(this.getCurrentRegionConfig()?.tool_web || 'https://tool.aily.pro');
 
-    const [boardList, libraryList] = await Promise.all([
-      this.loadBoardList(),
-      this.loadLibraryList()
-    ]);
-    this.boardList = boardList;
-    this.libraryList = libraryList;
-    this.boardDict = Object.fromEntries(boardList.map(board => [board.name, board]));
-    this.libraryDict = Object.fromEntries(libraryList.map(library => [library.name, library]));
-    this._isDataReady = true;
+    this.initialized = true;
   }
 
   get_lang_filename(lang: string) {
@@ -335,10 +310,15 @@ export class ConfigService {
     }
 
     console.log('[ConfigService] 开始加载 AI 硬件索引...');
-    [this.boardIndex, this.libraryIndex] = await Promise.all([
+    // 云项目使用本地后端的开发板和库接口。仅 AI 工具需要完整索引及旧格式的匹配字典。
+    [this.boardIndex, this.libraryIndex, this.boardList, this.libraryList] = await Promise.all([
       this.loadBoardIndex(),
       this.loadLibraryIndex(),
+      this.loadBoardList(),
+      this.loadLibraryList(),
     ]);
+    this.boardDict = Object.fromEntries(this.boardList.map(board => [board.name, board]));
+    this.libraryDict = Object.fromEntries(this.libraryList.map(library => [library.name, library]));
     
     this._hardwareIndexLoaded = true;
     console.log('[ConfigService] AI 硬件索引加载完成, boardIndex:', this.boardIndex?.length, 'libraryIndex:', this.libraryIndex?.length);
@@ -420,7 +400,7 @@ export class ConfigService {
 
   private async fetchRemoteArrayOrThrow(pathname: string, invalidMessage: string, wrapperKey?: string): Promise<any[]> {
     const response: any = await lastValueFrom(
-      this.http.get(this.getCurrentResourceUrl() + pathname, {
+      this.catalogHttp.get(this.getCurrentResourceUrl() + pathname, {
         responseType: 'json',
       }),
     );
@@ -485,7 +465,7 @@ export class ConfigService {
   // examplesList;
   // async loadExamplesList() {
   //   this.examplesList = await lastValueFrom(
-  //     this.http.get(this.getCurrentResourceUrl() + '/examples.json', {
+  //     this.catalogHttp.get(this.getCurrentResourceUrl() + '/examples.json', {
   //       responseType: 'json',
   //     }),
   //   );

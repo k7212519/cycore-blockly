@@ -75,7 +75,6 @@ export class BlocklyEditorComponent implements OnInit, OnDestroy {
 
     this.activatedRoute.queryParams.subscribe((params) => {
       if (params['projectId']) {
-        console.log('project id', params['projectId']);
         void this.loadServerProject(params['projectId']).catch(error => {
           console.error('加载项目失败', error);
           this.message.error('加载项目失败，请检查项目文件是否完整');
@@ -88,10 +87,6 @@ export class BlocklyEditorComponent implements OnInit, OnDestroy {
     this._projectService.init();
     this._builderService.init();
     this._uploadService.init();
-
-    // 阻止鼠标按键前进后退
-    window.history.replaceState(null, '', window.location.href);
-    window.history.pushState(null, '', window.location.href);
   }
 
   ngOnDestroy(): void {

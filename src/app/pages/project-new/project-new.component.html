@@ -13,7 +13,7 @@
     <div class="header-spacer"></div>
     @if (currentStep == 0) {
     <nz-input-group class="board-search" [nzSuffix]="suffixIconSearch" [nzSize]="'small'">
-      <input type="text" nz-input [placeholder]="'PROJECT_NEW.BOARD.SEARCH' | translate" [(ngModel)]="keyword"
+      <input name="board-search" type="text" nz-input [placeholder]="'PROJECT_NEW.BOARD.SEARCH' | translate" [(ngModel)]="keyword"
         (ngModelChange)="search()" />
     </nz-input-group>
     <ng-template #suffixIconSearch>
@@ -120,7 +120,7 @@
             <div class="label">{{ 'PROJECT_NEW.FORM.PROJECT_NAME' | translate }}</div>
             <div class="project-name-row">
               <nz-input-group [nzAddOnAfter]="randomNameTemplate">
-                <input nz-input [(ngModel)]="newProjectData.name" (ngModelChange)="checkPathInvalidChars()" />
+                <input name="project-name" nz-input [(ngModel)]="newProjectData.name" (ngModelChange)="checkPathInvalidChars()" />
               </nz-input-group>
             </div>
             <ng-template #randomNameTemplate>
