@@ -176,7 +176,7 @@ nz-tabset {
 
 .professional-panel-tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 4px;
     padding: 6px;
     background: var(--surface-elevated);
@@ -229,5 +229,34 @@ nz-tabset {
     i {
         font-size: 30px;
         color: #59b7ff;
+    }
+}
+
+.agent-panel {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--border-subtle);
+    overflow: auto;
+    strong { color: var(--text-primary); }
+    button {
+        border: 1px solid var(--border-color);
+        background: var(--surface-subtle);
+        color: var(--text-primary);
+        padding: 6px;
+        border-radius: 6px;
+        cursor: pointer;
+        &:hover { background: var(--hover-bg); }
+    }
+    details { min-width: 0; }
+    summary { cursor: pointer; color: var(--text-primary); }
+    p { margin: 7px 0; overflow-wrap: anywhere; }
+    .agent-code {
+        width: 100%;
+        font: 12px monospace;
+        overflow-wrap: anywhere;
+        user-select: all;
     }
 }

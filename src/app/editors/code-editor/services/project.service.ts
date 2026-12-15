@@ -39,7 +39,7 @@ export class _ProjectService {
     
     this.initialized = true;
     this.actionService.listen('saveProject', data => {
-      this.save(data.payload.path);
+      return this.save(data.payload.path);
     }, 'code-editor-save-project');
     this.actionService.listen('project-check-unsaved', (action) => {
       let result = this.hasUnsavedChanges();
@@ -81,14 +81,14 @@ export class _ProjectService {
     this.codeEditorComponent = null;
   }
 
-  save(path: string) {
-    // 保存所有打开的文件
-    if (this.codeEditorComponent && this.codeEditorComponent.openedFiles) {
-      this.codeEditorComponent.openedFiles.forEach((file: OpenedFile, index: number) => {
-        if (file.isDirty) {
-          this.codeEditorComponent!.saveFile(index);
-        }
-      });
+  async save(_path: string) {
+    try {
+      await this.saveAllDirty();
+      return { success: true };
+    } catch (error) {
+      const text = error instanceof Error ? error.message : '保存失败';
+      this.noticeService.update({ title: '保存失败', text, state: 'error', setTimeout: 10000 });
+      return { success: false, text };
     }
   }
 
@@ -101,7 +101,7 @@ export class _ProjectService {
     await Promise.all(tasks);
   }
 
-  private async compileServerProject() {
+  async compileServerProject(agentProjectId?: string) {
     if (!this.workflowService.startBuild()) {
       const state = this.workflowService.currentState;
       let msg = '系统繁忙';
@@ -127,7 +127,13 @@ export class _ProjectService {
     }, 2000);
 
     try {
-      await this.saveAllDirty();
+      if (agentProjectId) {
+        if (agentProjectId !== this.projectService.currentProjectId || this.hasUnsavedChanges()) {
+          throw new Error('存在未保存文件或项目已切换，已取消编译');
+        }
+      } else {
+        await this.saveAllDirty();
+      }
       this.noticeService.update({
         title: '编译中',
         text: '服务端正在编译项目',
@@ -135,7 +141,7 @@ export class _ProjectService {
         progress: 0,
         setTimeout: 0
       });
-      const result = await this.projectService.compileServerProject();
+      const result = await this.projectService.compileServerProject(undefined, agentProjectId);
       clearInterval(progressInterval);
       
       this.logService.update({
@@ -151,7 +157,7 @@ export class _ProjectService {
         detail: result.fullStdErr || result.fullStdOut || result.text,
         setTimeout: result.success ? 3000 : 600000
       });
-      return { success: result.success, result: { state: result.success ? 'done' : 'error', text: result.text, fullStdErr: result.fullStdErr } };
+      return { success: result.success, result: { state: result.success ? 'done' : 'error', text: result.text, fullStdErr: result.fullStdErr, autoImportedLibraries: result.autoImportedLibraries } };
     } catch (error: any) {
       clearInterval(progressInterval);
       const text = error?.message || '服务端编译失败';

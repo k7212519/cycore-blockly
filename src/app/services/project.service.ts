@@ -793,7 +793,7 @@ export class ProjectService {
     );
     const libraries = result?.libraries || [];
     this.serverProjectLibrariesCache.set(projectId, libraries);
-    this.syncServerLibraryDependencies(libraries);
+    if (projectId === this.currentProjectId) this.syncServerLibraryDependencies(libraries);
     this.clearServerBlocklyResourceCache(projectId);
     this.serverProjectLibrariesChangedSubject.next(projectId);
     return this.cloneLibraryList(libraries);
@@ -806,7 +806,7 @@ export class ProjectService {
     );
     const libraries = result?.libraries || [];
     this.serverProjectLibrariesCache.set(projectId, libraries);
-    this.syncServerLibraryDependencies(libraries);
+    if (projectId === this.currentProjectId) this.syncServerLibraryDependencies(libraries);
     this.clearServerBlocklyResourceCache(projectId);
     this.serverProjectLibrariesChangedSubject.next(projectId);
     return this.cloneLibraryList(libraries);
@@ -879,10 +879,14 @@ export class ProjectService {
     return result?.content || '';
   }
 
-  async saveServerFile(path: string, content: string, projectId = this.currentProjectId): Promise<void> {
+  async queryAgentLibraries(params: Record<string, string>): Promise<unknown> {
+    return this.unwrap(this.http.get(API.serverProjectLibraries + '/agent', { params }));
+  }
+
+  async saveServerFile(path: string, content: string, projectId = this.currentProjectId, expectedContent?: string): Promise<void> {
     const stableProjectId = this.requireProjectId(projectId, '保存项目文件');
     await this.unwrap<void>(
-      this.http.put<ApiResult<void>>(`${API.serverProjects}/${encodeURIComponent(stableProjectId)}/files`, { path, content })
+      this.http.put<ApiResult<void>>(`${API.serverProjects}/${encodeURIComponent(stableProjectId)}/files`, { path, content, expectedContent })
     );
   }
 

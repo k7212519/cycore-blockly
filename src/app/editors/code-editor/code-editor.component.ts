@@ -17,7 +17,11 @@ import { _ProjectService } from './services/project.service';
 import { ProfessionalLibraryReferenceComponent } from './components/professional-library-reference/professional-library-reference.component';
 import { BlocklyService } from '../blockly-editor/services/blockly.service';
 
+import { AgentBridgeService, newRevision } from './services/agent-bridge.service';
+
 export interface OpenedFile {
+  savedContent: string;
+  revision: string;
   path: string;      // 文件路径
   title: string;     // 显示的文件名
   content: string;   // 文件内容
@@ -33,6 +37,7 @@ export interface OpenedFile {
 
 @Component({
   selector: 'app-code-editor',
+  providers: [AgentBridgeService],
   imports: [
     FileTreeComponent,
     NzTabsModule,
@@ -65,12 +70,14 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   // 定期保存状态的定时器
   private saveStateTimer?: any;
+  private loadedId = '';
 
   get projectPath() {
     return this.projectService.currentProjectPath
   }
 
   constructor(
+    public bridge: AgentBridgeService,
     private modal: NzModalService,
     private projectService: ProjectService,
     private _ProjectService: _ProjectService,
@@ -90,15 +97,16 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     // 注册当前组件到 _ProjectService
     this._ProjectService.registerCodeEditor(this);
 
-    this.activatedRoute.queryParams.subscribe(params => {
+    this.activatedRoute.queryParams.subscribe(async params => {
       if (params['projectId']) {
         try {
-          this.loadServerProject(params['projectId']);
+          await this.loadServerProject(params['projectId']);
         } catch (error) {
           console.error('加载项目失败', error);
           this.message.error('加载项目失败，请检查项目文件是否完整');
         }
       } else {
+        this.bridge.disconnect();
         this.message.error('没有找到项目');
       }
     });
@@ -110,6 +118,7 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.bridge.disconnect();
     // 注销当前组件
     this._ProjectService.unregisterCodeEditor();
     this._ProjectService.destroy();
@@ -137,15 +146,26 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   async loadServerProject(projectId: string) {
+    if (this.loaded && projectId === this.loadedId) return;
+    this.bridge.disconnect();
+    this.loadedId = projectId;
+    this.loaded = false;
+    this.isProfessionalMode = false;
+    this.openedFiles = [];
+    this.selectedIndex = 0;
+    this.selectedFile = '';
+    this.code = '';
     this.projectService.currentProjectId = projectId;
     const projectInfo = await this.projectService.getEditorProject(projectId);
+    if (projectId !== this.projectService.currentProjectId) return;
     const packageJson = projectInfo.packageJson || {};
     this.browserService.setTitle(`CYCORE-MCU-DevCloud - ${packageJson.nickname || packageJson.name || projectInfo.name}`);
     this.projectService.currentPackageData = packageJson;
     this.isProfessionalMode = projectInfo.editor === 'code';
     this.leftPanelMode = this.isProfessionalMode ? 'library' : 'files';
     if (this.isProfessionalMode) {
-      await this.loadProfessionalBoardContext();
+      await this.loadProfessionalBoardContext(projectId);
+      if (projectId !== this.projectService.currentProjectId) return;
     }
     this.projectService.stateSubject.next('loaded');
     this.loaded = true;
@@ -154,9 +174,11 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private async loadProfessionalBoardContext(): Promise<void> {
+  private async loadProfessionalBoardContext(projectId: string): Promise<void> {
+    this.projectService.currentBoardConfig = undefined;
     try {
       const boardConfig = await this.projectService.getBoardJson(this.projectService.currentPackageData);
+      if (projectId !== this.projectService.currentProjectId) return;
       this.projectService.currentBoardConfig = boardConfig;
       this.blocklyService.boardConfig = boardConfig;
       window['boardConfig'] = boardConfig;
@@ -181,11 +203,15 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
       this.selectedIndex = existingFileIndex;
     } else {
       // 否则新建标签页
-      const content = await this.projectService.readServerFile(filePath);
+      const projectId = this.projectService.currentProjectId;
+      const content = await this.projectService.readServerFile(filePath, projectId);
+      if (projectId !== this.projectService.currentProjectId || this.openedFiles.some(f => f.path === filePath)) return;
       const newFile: OpenedFile = {
         path: filePath,
         title: file.title,
         content: content,
+        savedContent: content,
+        revision: newRevision(),
         isDirty: false,
         editorState: {} // 初始化编辑器状态
       };
@@ -239,10 +265,15 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
         nzContent: `${file.title} 有未保存的更改，是否保存？`,
         nzOkText: '保存',
         nzCancelText: '不保存',
-        nzOnOk: () => {
-          this.saveFile(index).then(() => {
-            this.doCloseTab(index);
-          });
+        nzOnOk: async () => {
+          try {
+            await this.saveFile(index);
+            if (file.isDirty || this.openedFiles[index] !== file) return false;
+            await this.doCloseTab(index);
+          } catch (error) {
+            this.message.error(error instanceof Error ? error.message : '保存失败');
+            return false;
+          }
         },
         nzOnCancel: () => {
           this.doCloseTab(index);
@@ -276,8 +307,11 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   // 保存文件
   async saveFile(index: number): Promise<void> {
     const file = this.openedFiles[index];
-    await this.projectService.saveServerFile(file.path, file.content);
-    file.isDirty = false;
+    const submitted = file.content;
+    await this.projectService.saveServerFile(file.path, submitted, this.projectService.currentProjectId,
+      this.isProfessionalMode ? file.savedContent : undefined);
+    file.savedContent = submitted;
+    file.isDirty = file.content !== submitted;
   }
 
   // 保存当前文件
@@ -389,7 +423,8 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
       const currentFile = this.openedFiles[this.selectedIndex];
       if (currentFile.content !== newContent) {
         currentFile.content = newContent;
-        currentFile.isDirty = true;
+        currentFile.revision = newRevision();
+        currentFile.isDirty = newContent !== currentFile.savedContent;
       }
     }
   }
@@ -603,7 +638,9 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private async openInitialServerSketch(): Promise<void> {
     try {
-      const tree = await this.projectService.getServerFileTree();
+      const projectId = this.projectService.currentProjectId;
+      const tree = await this.projectService.getServerFileTree(projectId);
+      if (projectId !== this.projectService.currentProjectId) return;
       const sketch = this.findFirstFileByExtension(tree, '.ino');
       if (!sketch) {
         return;
@@ -654,7 +691,7 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   /**
    * 处理保存快捷键
    */
-  private handleSaveShortcut(): void {
+  private async handleSaveShortcut(): Promise<void> {
     if (this.openedFiles.length === 0) {
       this.message.info('没有打开的文件');
       return;
@@ -672,11 +709,11 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     }
 
     try {
-      this.saveCurrentFile();
+      await this.saveCurrentFile();
       this.message.success(`文件 ${currentFile.title} 保存成功`);
     } catch (error) {
       console.error('保存文件失败:', error);
-      this.message.error(`保存文件 ${currentFile.title} 失败`);
+      this.message.error(error instanceof Error ? error.message : '保存失败');
     }
   }
 
