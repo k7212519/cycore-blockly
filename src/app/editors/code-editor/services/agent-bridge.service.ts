@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { ProjectService, ServerFileNode } from '../../../services/project.service';
 import { getApiBaseUrl } from '../../../configs/api.config';
 import type { CodeEditorComponent, OpenedFile } from '../code-editor.component';
@@ -9,15 +9,45 @@ export function newRevision(): string {
   return crypto.getRandomValues(new Uint32Array(4)).join('-');
 }
 
+function visible(node: ServerFileNode): boolean {
+  return !node.name.startsWith('.') && node.name.toLowerCase() !== 'node_modules' && !/[\\:]/.test(node.name);
+}
+
+function editable(node: ServerFileNode): boolean {
+  return !node.directory && !/^(package|package-lock)\.json$/i.test(node.name) &&
+    /^(?:.+\.(ino|h|hh|hpp|hxx|c|cpp|cc|cxx|s|inc|inl|tpp|ipp|def|txt|md|json|csv|ini|yaml|yml|properties)|license|readme|notice)$/i.test(node.name);
+}
+
 function sourcePaths(nodes: ServerFileNode[]): string[] {
-  return nodes.flatMap(node => node.directory ? sourcePaths(node.children || []) :
-    /\.(ino|cpp|h|hpp|c|cc|hxx|cxx)$/i.test(node.path) &&
-    !node.path.split('/').some(part => !part || part.startsWith('.') || part === 'node_modules' || /[\\:]/.test(part))
-      ? [node.path] : []);
+  return nodes.filter(visible).flatMap(node => node.directory ? sourcePaths(node.children || []) :
+    editable(node) ? [node.path] : []);
+}
+
+function listDirectory(nodes: ServerFileNode[], path = '', page = 1) {
+  if (path) {
+    for (const part of path.split('/')) {
+      const child = nodes.find(n => visible(n) && n.directory && n.name === part);
+      if (!child) throw new Error('DIRECTORY_NOT_FOUND');
+      nodes = child.children || [];
+    }
+  }
+  const items = nodes.filter(visible);
+  return { path, page, total: items.length, nextPage: items.length > page * 100 ? page + 1 : 0,
+    items: items.slice((page - 1) * 100, page * 100).map(node => ({
+      path: node.path, directory: node.directory, editable: editable(node)
+    })) };
+}
+
+function under(path: string, root: string): boolean {
+  return path === root || path.startsWith(root + '/');
 }
 
 interface RequestArgs {
   path?: string;
+  destination?: string;
+  recursive?: boolean;
+  content?: string;
+  files?: {path: string; content: string}[];
   revision?: string;
   oldText?: string;
   newText?: string;
@@ -30,12 +60,9 @@ interface RequestArgs {
 
 @Injectable()
 export class AgentBridgeService {
-  expanded = false;
-  status = '';
-  code = '';
-  connected = false;
-  allowEdit = false;
-  allowBuild = false;
+  readonly status = signal('');
+  readonly code = signal('');
+  readonly connected = signal(false);
   private socket?: WebSocket;
   private retry?: number;
   private get origin(): string { return new URL(getApiBaseUrl(), location.href).origin; }
@@ -51,37 +78,20 @@ export class AgentBridgeService {
     window.clearTimeout(this.retry);
     this.retry = undefined;
     socket?.close(1000);
-    this.code = '';
-    this.connected = this.allowEdit = this.allowBuild = false;
+    this.code.set('');
+    this.connected.set(false);
     this.patched = new WeakMap();
-    this.status = status;
+    this.status.set(status);
   }
 
   get mcpUrl(): string { return this.origin + '/mcp'; }
 
-  async copyAddress(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.mcpUrl);
-      this.status = 'MCP 地址已复制';
-    } catch {
-      this.status = '请手动复制上方地址';
-    }
-  }
-
-  async copyCode(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.code);
-      this.status = '已复制，请交给受信任的 Agent';
-    } catch {
-      this.status = '请手动复制配对码';
-    }
-  }
-
-  connect(editor: CodeEditorComponent): void {
+  // The permission screen is the only entry point for requesting a pairing code.
+  connectAfterConsent(editor: CodeEditorComponent): void {
     if (this.active || !editor.loaded || !editor.isProfessionalMode) return;
     const projectId = this.projects.currentProjectId;
     const url = this.origin.replace(/^http/, 'ws') + '/agent/ws';
-    this.status = '正在连接…';
+    this.status.set('正在连接…');
     let busy = false;
     let resume = '';
     let backoff = 1000;
@@ -101,7 +111,7 @@ export class AgentBridgeService {
       socket.onclose = event => {
         if (!current()) return;
         if (resume && ![1000, 1001, 1008].includes(event.code)) {
-          this.status = '网络中断，正在恢复连接…';
+          this.status.set('网络中断，正在恢复连接…');
           this.retry = window.setTimeout(() => { if (current()) open(); }, backoff);
           backoff = Math.min(15000, backoff * 2);
           return;
@@ -112,20 +122,20 @@ export class AgentBridgeService {
       socket.onmessage = async event => {
         if (!valid()) return;
         const msg = JSON.parse(event.data);
-        if (msg.type === 'pair' && !this.connected) {
-          this.code = msg.code;
-          this.status = `配对码 ${Math.ceil(msg.expiresIn / 60)} 分钟内有效，仅可使用一次`;
+        if (msg.type === 'pair' && !this.connected()) {
+          this.code.set(msg.code);
+          this.status.set(`配对码 ${Math.ceil(msg.expiresIn / 60)} 分钟内有效，仅可使用一次`);
           return;
         }
-        if (msg.type === 'connected' && (this.code || resume)) {
-          this.connected = true;
-          this.status = '已连接，请保持当前页面打开';
-          this.code = '';
+        if (msg.type === 'connected' && (this.code() || resume)) {
+          this.connected.set(true);
+          this.status.set('请保持当前页面打开。');
+          this.code.set('');
           resume = msg.resume;
           backoff = 1000;
           return;
         }
-        if (!this.connected || msg.type !== 'request') return;
+        if (!this.connected() || msg.type !== 'request') return;
         if (busy) {
           socket.send(JSON.stringify({ id: msg.id, error: 'EDITOR_BUSY' }));
           return;
@@ -144,7 +154,55 @@ export class AgentBridgeService {
     open();
   }
 
+  private async manageFiles(editor: CodeEditorComponent, id: string, tool: string, args: RequestArgs, valid: () => boolean) {
+    let path = args.path;
+    if (tool === 'upload_library') {
+      const sketches = sourcePaths(await this.projects.getServerFileTree(id)).filter(p => p.endsWith('.ino'));
+      if (sketches.length !== 1) throw new Error('需要一个明确的 .ino 入口');
+      path = sketches[0].slice(0, sketches[0].lastIndexOf('/') + 1) + args.name;
+    }
+    if (!valid()) throw new Error('EDITOR_OFFLINE');
+    const moving = tool === 'move_path';
+    const removing = tool === 'delete_path';
+    const affected = (f: OpenedFile) => under(f.path, path);
+    if (editor.openedFiles.some(f => affected(f) && f.isDirty)) {
+      throw new Error('UNSAVED_FILES: 操作范围内有未保存草稿');
+    }
+    if (moving && editor.openedFiles.some(f => under(f.path, args.destination))) {
+      throw new Error('DESTINATION_OPEN: 目标路径仍有打开的标签页');
+    }
+    const result = await this.projects.mutateAgentFile(id, {
+      action: tool, path, destination: args.destination, recursive: args.recursive,
+      content: args.content, files: args.files
+    });
+    if (!valid()) throw new Error('EDITOR_OFFLINE');
+    const active = editor.openedFiles[editor.selectedIndex];
+    if (moving) {
+      for (const file of editor.openedFiles.filter(affected)) {
+        file.path = result.path + file.path.slice(path.length);
+        file.title = file.path.split('/').pop();
+        file.revision = newRevision();
+        this.patched.delete(file);
+      }
+      if (active) editor.selectedFile = active.path;
+    } else if (removing) {
+      // Keep any draft the user started while the server was processing the request.
+      editor.openedFiles = editor.openedFiles.filter(f => !affected(f) || f.isDirty);
+      editor.selectedIndex = Math.max(0, editor.openedFiles.indexOf(active));
+      if (active && !editor.openedFiles.includes(active)) await editor.updateCurrentCode();
+    }
+    const labels = {create_file: '已创建文件', create_directory: '已创建文件夹', move_path: '已移动到',
+      delete_path: '已删除', upload_library: '已导入项目库'};
+    this.status.set(labels[tool] + ' ' + result.path);
+    let treeUpdated = true;
+    try { await editor.fileTree?.loadRootPath(); }
+    catch { treeUpdated = false; this.status.update(text => text + '，请刷新文件树'); }
+    return { ...result, treeUpdated, previousPath: moving ? path : undefined,
+      fileCount: args.files?.length, deleted: removing || undefined };
+  }
+
   private async run(editor: CodeEditorComponent, id: string, tool: string, args: RequestArgs, valid: () => boolean) {
+    if (!this.connected() || !valid()) throw new Error('EDITOR_OFFLINE');
     const paths = async () => sourcePaths(await this.projects.getServerFileTree(id));
     switch (tool) {
       case 'get_context': {
@@ -154,9 +212,16 @@ export class AgentBridgeService {
           dependencies: project.packageJson?.dependencies, activeFile: editor.selectedFile,
           sketches: files.filter(p => p.endsWith('.ino')),
           dirty: editor.openedFiles.filter(f => f.isDirty).map(f => f.path),
-          allowEdit: this.allowEdit, allowBuild: this.allowBuild };
+          allowEdit: this.connected(), allowDelete: this.connected(), allowBuild: this.connected() };
       }
       case 'list_files': return paths();
+      case 'list_project_tree': return listDirectory(await this.projects.getServerFileTree(id), args.path, args.page);
+      case 'create_file':
+      case 'create_directory':
+      case 'move_path':
+      case 'delete_path':
+      case 'upload_library':
+        return this.manageFiles(editor, id, tool, args, valid);
       case 'search_libraries':
         return this.projects.queryAgentLibraries({ category: args.category || '', keyword: args.keyword || '', page: String(args.page || 1) });
       case 'inspect_library':
@@ -165,21 +230,21 @@ export class AgentBridgeService {
         return this.projects.queryAgentLibraries({ name: args.name, path: args.path, start: String(args.start || 1) });
       case 'install_library':
       case 'compile_project': {
-        if (!this.allowBuild) throw new Error('未授权安装依赖和编译');
         if (editor.openedFiles.some(f => f.isDirty && (tool === 'compile_project' || f.path === 'package.json'))) {
           throw new Error('UNSAVED_FILES: 请先保存相关草稿');
         }
         if (tool === 'install_library') {
           const libs = await this.projects.installServerProjectLibrary(args.name, id);
-          if (valid()) this.status = '已安装 ' + args.name;
+          if (valid()) this.status.set('已安装 ' + args.name);
           return libs.map(({ name, version }) => ({ name, version }));
         }
         if ((await paths()).filter(p => p.endsWith('.ino')).length !== 1) throw new Error('需要一个明确的 .ino 入口');
         if (!valid()) throw new Error('EDITOR_OFFLINE');
         const result = await this.builds.compileServerProject(id);
-        if (valid()) this.status = result.success ? '编译成功' : '编译失败';
+        if (valid()) this.status.set(result.success ? '编译成功' : '编译失败');
         return { success: result.success, text: result.result.text?.slice(0, 3000),
-          errors: result.result.fullStdErr?.slice(-12000), autoImportedLibraries: result.result.autoImportedLibraries };
+          errors: result.result.fullStdErr?.slice(-12000), autoImportedLibraries: result.result.autoImportedLibraries,
+          manualLibraryPaths: result.result.manualLibraryPaths };
       }
       case 'read_file':
       case 'apply_patch':
@@ -205,12 +270,11 @@ export class AgentBridgeService {
       if (file.content.length > 150000) throw new Error('SOURCE_TOO_LARGE');
       return { path, content: file.content, dirty: file.isDirty, revision: file.revision };
     }
-    if (!this.allowEdit) throw new Error('未授权编辑和保存');
     if (file.revision !== args.revision) throw new Error('VERSION_CONFLICT: 请重新读取草稿');
     if (tool === 'save_changes') {
       if (this.patched.get(file) !== file.revision) throw new Error('只能保存本次 Agent 修改的版本');
       await editor.saveFile(index);
-      if (valid()) this.status = '已保存 ' + path;
+      if (valid()) this.status.set('已保存 ' + path);
       return { path, savedRevision: args.revision, dirty: file.isDirty };
     }
     const { oldText, newText } = args;
@@ -242,7 +306,7 @@ export class AgentBridgeService {
       file.isDirty = next !== file.savedContent;
     }
     this.patched.set(file, file.revision);
-    this.status = '已修改 ' + path;
+    this.status.set('已修改 ' + path);
     return { path, revision: file.revision, dirty: file.isDirty };
   }
 }

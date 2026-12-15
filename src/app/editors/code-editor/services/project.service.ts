@@ -157,7 +157,7 @@ export class _ProjectService {
         detail: result.fullStdErr || result.fullStdOut || result.text,
         setTimeout: result.success ? 3000 : 600000
       });
-      return { success: result.success, result: { state: result.success ? 'done' : 'error', text: result.text, fullStdErr: result.fullStdErr, autoImportedLibraries: result.autoImportedLibraries } };
+      return { success: result.success, result: { state: result.success ? 'done' : 'error', text: result.text, fullStdErr: result.fullStdErr, autoImportedLibraries: result.autoImportedLibraries, manualLibraryPaths: result.manualLibraryPaths } };
     } catch (error: any) {
       clearInterval(progressInterval);
       const text = error?.message || '服务端编译失败';

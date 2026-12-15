@@ -1,0 +1,76 @@
+<button #trigger cdkOverlayOrigin #anchor="cdkOverlayOrigin" type="button" class="agent-trigger"
+    aria-label="AI 连接" aria-haspopup="dialog" [attr.aria-expanded]="open"
+    [class.paired]="bridge.connected()" [class.waiting]="bridge.active && !bridge.connected()"
+    nz-tooltip nzTooltipPlacement="bottom" [nzTooltipTitle]="open ? null : bridge.connected() ? 'AI 已连接' : 'AI 连接'"
+    (click)="open ? close() : open = true">
+  <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M11.3 5.7H8a5.5 5.5 0 0 0-5.5 5.5v3.4A5.4 5.4 0 0 0 7.9 20h6.8a5.5 5.5 0 0 0 5.5-5.5v-2.9"/>
+    <path d="M8.2 11.7v2.6m6.1-2.6v2.6" stroke-width="2.15"/>
+    <path d="M17.9 1.8c.5 2.8 1.6 3.9 4.3 4.4-2.7.5-3.8 1.6-4.3 4.3-.6-2.7-1.6-3.8-4.4-4.3 2.8-.5 3.8-1.6 4.4-4.4Z" stroke-width="1.45"/>
+  </svg>
+</button>
+
+<ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="anchor" [cdkConnectedOverlayOpen]="open"
+    [cdkConnectedOverlayPositions]="positions" [cdkConnectedOverlayViewportMargin]="10"
+    [cdkConnectedOverlayPush]="true" (overlayOutsideClick)="close()"
+    (overlayKeydown)="$event.key === 'Escape' && close(true)" (detach)="close()">
+  <section class="agent-panel" role="dialog" aria-labelledby="agent-heading">
+    <header>
+      <h2 id="agent-heading">{{ confirming ? '授权智能体访问项目' : 'AI 连接' }}</h2>
+      @if (bridge.connected()) {
+        <span class="connected">已连接</span>
+      }
+      <button type="button" class="close" aria-label="关闭" (click)="close(true)"><i class="fa-light fa-xmark"></i></button>
+    </header>
+
+    @if (confirming) {
+      <p>配对后，智能体将获得「<strong>{{ projectName }}</strong>」的全部权限。</p>
+      <ul>
+        <li><i class="fa-light fa-file-code"></i>读取源码和未保存的草稿，修改并保存代码</li>
+        <li><i class="fa-light fa-folder-tree"></i>新建、移动、重命名和删除文件及文件夹</li>
+        <li><i class="fa-light fa-books"></i>安装或上传库，运行云编译</li>
+      </ul>
+      <p class="notice">删除无法撤销。请仅将配对码交给信任的智能体。</p>
+      <footer>
+        <button type="button" class="secondary" (click)="confirming = false">取消</button>
+        <button type="button" class="primary" (click)="confirm()">确认并生成配对码</button>
+      </footer>
+    } @else if (bridge.active) {
+      @if (bridge.code(); as code) {
+        <p>将配对码发给智能体，连接当前项目。</p>
+        <button type="button" class="code" title="复制配对码" (click)="copy('code')">
+          <code>{{ code }}</code>
+          <i [class]="copied() === 'code' ? 'fa-regular fa-check' : 'fa-regular fa-copy'"></i>
+        </button>
+        @if (copied() === 'code') { <span class="feedback" role="status">配对码已复制</span> }
+        @if (manualCopy()) { <span class="feedback" role="status">请选择并手动复制配对码</span> }
+      } @else if (bridge.connected()) {
+        <strong class="project">{{ projectName }}</strong>
+      }
+      <p role="status">{{ bridge.status() }}</p>
+      <button type="button" class="secondary wide" (click)="bridge.disconnect(); clearCopy()">
+        {{ bridge.connected() ? '断开连接' : '取消配对' }}
+      </button>
+    } @else {
+      <p>将指令发给智能体应用，安装 MCP 和 Skill。</p>
+      <div class="install">
+        <button type="button" class="secondary" (click)="copy('install')">
+          <i [class]="copied() === 'install' ? 'fa-regular fa-check' : 'fa-regular fa-copy'"></i>
+          {{ copied() === 'install' ? '指令已复制' : '复制安装指令' }}
+        </button>
+        <a [href]="skillUrl" download><i class="fa-light fa-arrow-down-to-line"></i>下载 Skill</a>
+      </div>
+      @if (manualCopy()) {
+        <textarea readonly aria-label="请手动复制安装指令" rows="5" [value]="installInstruction"
+            #instruction (focus)="instruction.select()"></textarea>
+      }
+      @if (bridge.status()) { <p role="status">{{ bridge.status() }}</p> }
+      <footer>
+        <button type="button" class="primary" (click)="clearCopy(); confirming = true">
+          <i class="fa-light fa-link"></i>生成配对码
+        </button>
+      </footer>
+    }
+  </section>
+</ng-template>

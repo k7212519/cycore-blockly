@@ -890,6 +890,11 @@ export class ProjectService {
     );
   }
 
+  async mutateAgentFile(projectId: string, request: object): Promise<ServerFileMutation> {
+    return this.unwrap<ServerFileMutation>(this.http.post(
+      `${API.serverProjects}/${encodeURIComponent(projectId)}/files/agent`, request));
+  }
+
   async createServerFile(path: string, directory: boolean, projectId = this.currentProjectId): Promise<ServerFileMutation> {
     return this.unwrap<ServerFileMutation>(
       this.http.post<ApiResult<ServerFileMutation>>(

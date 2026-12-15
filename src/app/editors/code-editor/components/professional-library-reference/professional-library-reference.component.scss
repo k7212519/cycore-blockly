@@ -8,32 +8,61 @@
 
 .reference-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 46px;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--border-subtle);
+  gap: 6px;
+  padding: 2px 10px 10px;
+  border-bottom: 1px solid var(--glass-border);
 
-  .title {
+  button {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    height: 36px;
+    border: 0;
+    border-radius: 9px;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+
+  .manager-btn {
+    flex: 1;
+    gap: 8px;
     font-size: 13px;
     font-weight: 600;
-    line-height: 17px;
+    color: white;
+    background: color-mix(in srgb, var(--accent-strong) 90%, black);
+    box-shadow: inset 0 1px var(--glass-highlight), 0 2px 4px rgb(0 0 0 / 10%);
+
+    i {
+      font-size: 16px;
+    }
+
+    &:hover {
+      background: var(--accent-strong);
+    }
+
+    &:active {
+      box-shadow: inset 0 2px 5px rgb(0 0 0 / 20%);
+    }
   }
 
-  .subtitle {
-    color: var(--text-tertiary);
-    font-size: 11px;
-    line-height: 15px;
+  .icon-btn {
+    width: 36px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 15px;
+
+    &:hover {
+      color: var(--text-primary);
+      background: var(--hover-bg);
+    }
   }
 }
 
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.icon-btn,
 .copy-btn,
 .category-header {
   border: 0;
@@ -41,7 +70,6 @@
   font: inherit;
 }
 
-.icon-btn,
 .copy-btn {
   display: inline-flex;
   align-items: center;

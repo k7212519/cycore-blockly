@@ -1,59 +1,31 @@
-<div class="code-editor">
+<div class="code-editor" [class.professional]="isProfessionalMode">
     <nz-layout>
-        <nz-sider [nzWidth]="siderWidth" nz-resizable [nzMinWidth]="250" [nzMaxWidth]="600"
+        <nz-sider [nzWidth]="siderWidth" nz-resizable [nzMinWidth]="minSiderWidth" [nzMaxWidth]="600"
             (nzResize)="onSideResize($event)">
             <nz-resize-handle nzDirection="right" nzCursorType="grid">
                 <!-- <div class="sider-resize-line"></div> -->
             </nz-resize-handle>
             <div class="left-box">
                 @if (isProfessionalMode) {
-                <div class="professional-panel-tabs">
-                    <button type="button" [class.active]="leftPanelMode === 'library'"
-                        (click)="leftPanelMode = 'library'">
-                        <i class="fa-light fa-books"></i>
-                        <span>库</span>
-                    </button>
+                <div class="professional-panel-tabs" role="group" aria-label="侧栏视图"
+                    [class.library-active]="leftPanelMode === 'library'">
                     <button type="button" [class.active]="leftPanelMode === 'files'"
+                        [attr.aria-pressed]="leftPanelMode === 'files'"
                         (click)="leftPanelMode = 'files'">
                         <i class="fa-light fa-folder-tree"></i>
                         <span>文件</span>
                     </button>
-                    <button type="button" [class.active]="bridge.expanded" [attr.aria-expanded]="bridge.expanded"
-                        (click)="bridge.expanded = !bridge.expanded">
-                        <i class="fa-light fa-plug"></i>{{ bridge.connected ? '已连接' : 'AI 连接' }}
+                    <button type="button" [class.active]="leftPanelMode === 'library'"
+                        [attr.aria-pressed]="leftPanelMode === 'library'"
+                        (click)="leftPanelMode = 'library'">
+                        <i class="fa-light fa-books"></i>
+                        <span>库</span>
                     </button>
                 </div>
-                @if (bridge.expanded) {
-                <section class="agent-panel" aria-label="AI 连接">
-                    <strong>外部 AI Agent</strong>
-                    <details [open]="!bridge.active">
-                        <summary>首次连接与 Skill 安装</summary>
-                        <p>在客户端添加 Streamable HTTP 服务，填写下方地址，认证选「无」。生成配对码后交给受信任的 Agent。</p>
-                        <button type="button" class="agent-code" title="复制 MCP 地址" (click)="bridge.copyAddress()">{{ bridge.mcpUrl }}</button>
-                        <p><a href="assets/cycore-professional.zip" download>下载 CYCORE Skill (.zip)</a></p>
-                        <p>解压后把 cycore-professional 文件夹放入 Codex 项目的 <code>.agents/skills/</code>，新开会话。其他客户端也可直接使用 MCP。</p>
-                    </details>
-                    <div>仅对当前项目生效。配对后可读取工程源码、未保存草稿与库文档。</div>
-                    <label><input type="checkbox" [disabled]="bridge.active" [checked]="bridge.allowEdit"
-                        (change)="bridge.allowEdit = !bridge.allowEdit"> 自动应用并允许保存代码</label>
-                    <label><input type="checkbox" [disabled]="bridge.active" [checked]="bridge.allowBuild"
-                        (change)="bridge.allowBuild = !bridge.allowBuild"> 安装库及云编译（含自动补库）</label>
-                    @if (bridge.code) {
-                    <div>持码者可访问当前工程。点击复制，让 Agent 调用 connect_editor 完成配对。</div>
-                    <button type="button" class="agent-code" title="复制配对码" (click)="bridge.copyCode()">{{ bridge.code }}</button>
-                    }
-                    <div role="status">{{ bridge.status }}</div>
-                    @if (bridge.active) {
-                    <button type="button" (click)="bridge.disconnect()">{{ bridge.connected ? '断开连接' : '取消配对' }}</button>
-                    } @else {
-                    <button type="button" [disabled]="!loaded" (click)="bridge.connect(this)">生成配对码</button>
-                    }
-                </section>
-                }
                 @if (leftPanelMode === 'library') {
                 <app-professional-library-reference></app-professional-library-reference>
                 } @else {
-                <app-file-tree [rootPath]="projectPath" [hideHidden]="true" [(selectedFile)]="selectedFile"
+                <app-file-tree [rootPath]="projectPath" [hideHidden]="true" [professionalMode]="true" [(selectedFile)]="selectedFile"
                     (selectedFileChange)="selectedFileChange($event)"
                     (filesDeleted)="onFilesDeleted($event)"></app-file-tree>
                 }
@@ -106,3 +78,8 @@
         </nz-content>
     </nz-layout>
 </div>
+
+<ng-template #agentTool>
+    <app-agent-connection [bridge]="bridge" [projectName]="agentProjectName"
+        (approved)="bridge.connectAfterConsent(this)" />
+</ng-template>

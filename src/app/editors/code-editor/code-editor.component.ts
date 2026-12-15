@@ -1,4 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, TemplateRef } from '@angular/core';
+import { UiService } from '../../services/ui.service';
+import { AgentConnectionComponent } from './components/agent-connection/agent-connection.component';
 import { FileTreeComponent } from './components/file-tree/file-tree.component';
 import { NzTabsModule } from 'ng-zorro-antd/tabs';
 import { NzModalService } from 'ng-zorro-antd/modal';
@@ -40,6 +42,7 @@ export interface OpenedFile {
   providers: [AgentBridgeService],
   imports: [
     FileTreeComponent,
+    AgentConnectionComponent,
     NzTabsModule,
     MonacoEditorComponent,
     CommonModule,
@@ -52,7 +55,12 @@ export interface OpenedFile {
   styleUrl: './code-editor.component.scss'
 })
 export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
+  @ViewChild('agentTool', { static: true }) private agentTool!: TemplateRef<unknown>;
+  agentProjectName = '';
+  private destroyed = false;
+
   // Monaco编辑器组件引用
+  @ViewChild(FileTreeComponent) fileTree?: FileTreeComponent;
   @ViewChild(MonacoEditorComponent) monacoEditorRef!: MonacoEditorComponent;
 
   // 当前编辑器内容
@@ -78,6 +86,7 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   constructor(
     public bridge: AgentBridgeService,
+    private ui: UiService,
     private modal: NzModalService,
     private projectService: ProjectService,
     private _ProjectService: _ProjectService,
@@ -106,7 +115,7 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
           this.message.error('加载项目失败，请检查项目文件是否完整');
         }
       } else {
-        this.bridge.disconnect();
+        this.clearAgentTool();
         this.message.error('没有找到项目');
       }
     });
@@ -117,8 +126,14 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     }, 5000);
   }
 
-  ngOnDestroy(): void {
+  private clearAgentTool(): void {
+    if (this.ui.agentTool() === this.agentTool) this.ui.agentTool.set(null);
     this.bridge.disconnect();
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    this.clearAgentTool();
     // 注销当前组件
     this._ProjectService.unregisterCodeEditor();
     this._ProjectService.destroy();
@@ -147,7 +162,7 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
 
   async loadServerProject(projectId: string) {
     if (this.loaded && projectId === this.loadedId) return;
-    this.bridge.disconnect();
+    this.clearAgentTool();
     this.loadedId = projectId;
     this.loaded = false;
     this.isProfessionalMode = false;
@@ -157,19 +172,22 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     this.code = '';
     this.projectService.currentProjectId = projectId;
     const projectInfo = await this.projectService.getEditorProject(projectId);
-    if (projectId !== this.projectService.currentProjectId) return;
+    if (this.destroyed || projectId !== this.projectService.currentProjectId) return;
     const packageJson = projectInfo.packageJson || {};
     this.browserService.setTitle(`CYCORE-MCU-DevCloud - ${packageJson.nickname || packageJson.name || projectInfo.name}`);
     this.projectService.currentPackageData = packageJson;
     this.isProfessionalMode = projectInfo.editor === 'code';
-    this.leftPanelMode = this.isProfessionalMode ? 'library' : 'files';
+    this.leftPanelMode = 'files';
+    this.resizedSiderWidth = undefined;
     if (this.isProfessionalMode) {
       await this.loadProfessionalBoardContext(projectId);
-      if (projectId !== this.projectService.currentProjectId) return;
+      if (this.destroyed || projectId !== this.projectService.currentProjectId) return;
     }
     this.projectService.stateSubject.next('loaded');
     this.loaded = true;
     if (this.isProfessionalMode) {
+      this.agentProjectName = packageJson.nickname || packageJson.name || projectInfo.name;
+      this.ui.agentTool.set(this.agentTool);
       await this.openInitialServerSketch();
     }
   }
@@ -178,7 +196,7 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     this.projectService.currentBoardConfig = undefined;
     try {
       const boardConfig = await this.projectService.getBoardJson(this.projectService.currentPackageData);
-      if (projectId !== this.projectService.currentProjectId) return;
+      if (this.destroyed || projectId !== this.projectService.currentProjectId) return;
       this.projectService.currentBoardConfig = boardConfig;
       this.blocklyService.boardConfig = boardConfig;
       window['boardConfig'] = boardConfig;
@@ -621,9 +639,18 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
 
-  siderWidth = 250;
+  get minSiderWidth(): number {
+    return this.isProfessionalMode ? 167 : 250;
+  }
+
+  private resizedSiderWidth?: number;
+
+  get siderWidth(): number {
+    return this.resizedSiderWidth ?? (this.isProfessionalMode ? this.ui.professionalSiderWidth() : this.minSiderWidth);
+  }
+
   onSideResize({ width }: NzResizeEvent): void {
-    this.siderWidth = width!;
+    this.resizedSiderWidth = width;
   }
 
   /**
@@ -640,7 +667,7 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
     try {
       const projectId = this.projectService.currentProjectId;
       const tree = await this.projectService.getServerFileTree(projectId);
-      if (projectId !== this.projectService.currentProjectId) return;
+      if (this.destroyed || projectId !== this.projectService.currentProjectId) return;
       const sketch = this.findFirstFileByExtension(tree, '.ino');
       if (!sketch) {
         return;

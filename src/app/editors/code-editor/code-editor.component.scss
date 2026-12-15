@@ -10,6 +10,16 @@
     background: var(--app-background);
 }
 
+.code-editor.professional {
+    padding-top: 0;
+
+    .left-box,
+    nz-content {
+        box-sizing: border-box;
+        padding-top: var(--floating-header-height, 62px);
+    }
+}
+
 .code-editor > nz-layout,
 .code-editor > .ant-layout,
 nz-layout,
@@ -175,37 +185,67 @@ nz-tabset {
 }
 
 .professional-panel-tabs {
+    position: relative;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
-    padding: 6px;
-    background: var(--surface-elevated);
-    border-bottom: 1px solid var(--border-subtle);
+    grid-template-columns: repeat(2, 1fr);
+    flex: none;
+    margin: 0 10px 8px;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--surface-subtle);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--glass-border) 50%, transparent);
+
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 3px auto 3px 3px;
+        width: calc(50% - 3px);
+        border-radius: 9px;
+        background: var(--surface-raised);
+        box-shadow: 0 1px 4px rgb(0 0 0 / 15%), inset 0 1px var(--glass-highlight);
+        transition: transform 200ms cubic-bezier(.2, .8, .2, 1);
+    }
+
+    &.library-active::before {
+        transform: translateX(100%);
+    }
 
     button {
+        position: relative;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 6px;
-        height: 28px;
+        gap: 7px;
+        height: 30px;
         border: 0;
-        border-radius: 6px;
+        border-radius: 9px;
         background: transparent;
         color: var(--text-secondary);
         cursor: pointer;
-        font-size: 12px;
-        transition:
-            background 160ms ease,
-            color 160ms ease;
+        font: inherit;
+        font-size: 13px;
+        transition: color 150ms ease;
 
-        &:hover {
-            background: var(--hover-bg);
+        &:hover, &.active {
             color: var(--text-primary);
         }
 
         &.active {
-            background: rgba(89, 183, 255, 0.16);
-            color: var(--text-primary);
+            font-weight: 600;
+
+            i {
+                color: color-mix(in srgb, var(--accent) 66%, var(--text-primary));
+            }
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--accent);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        &::before, button {
+            transition: none;
         }
     }
 }
@@ -229,34 +269,5 @@ nz-tabset {
     i {
         font-size: 30px;
         color: #59b7ff;
-    }
-}
-
-.agent-panel {
-    display: grid;
-    gap: 8px;
-    padding: 12px;
-    font-size: 12px;
-    color: var(--text-secondary);
-    border-bottom: 1px solid var(--border-subtle);
-    overflow: auto;
-    strong { color: var(--text-primary); }
-    button {
-        border: 1px solid var(--border-color);
-        background: var(--surface-subtle);
-        color: var(--text-primary);
-        padding: 6px;
-        border-radius: 6px;
-        cursor: pointer;
-        &:hover { background: var(--hover-bg); }
-    }
-    details { min-width: 0; }
-    summary { cursor: pointer; color: var(--text-primary); }
-    p { margin: 7px 0; overflow-wrap: anywhere; }
-    .agent-code {
-        width: 100%;
-        font: 12px monospace;
-        overflow-wrap: anywhere;
-        user-select: all;
     }
 }

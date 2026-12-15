@@ -327,6 +327,7 @@ export class FileTreeComponent implements OnInit, OnChanges {
   @Input() rootPath: string;
   @Input() selectedFile;
   @Input() hideHidden = false;
+  @Input() professionalMode = false;
   @Output() selectedFileChange = new EventEmitter();
   @Output() filesDeleted = new EventEmitter<string[]>();
 

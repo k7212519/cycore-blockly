@@ -47,6 +47,10 @@ export class HeaderComponent implements OnDestroy {
   @ViewChild('headerBox') headerBox?: ElementRef<HTMLElement>;
   @ViewChild('projectTitleInput') projectTitleInput?: ElementRef<HTMLInputElement>;
 
+  @ViewChild('agentGroup') set agentGroup(_group: ElementRef<HTMLElement> | undefined) {
+    this.scheduleProjectTitleLayout();
+  }
+
   headerBtns = HEADER_BTNS;
   headerMenu = HEADER_MENU;
   headerApps = APP_LIST;
@@ -154,7 +158,7 @@ export class HeaderComponent implements OnDestroy {
 
   constructor(
     private projectService: ProjectService,
-    private uiService: UiService,
+    protected uiService: UiService,
     private builderService: BuilderService,
     private uploaderService: UploaderService,
     private serialService: SerialService,
@@ -705,7 +709,7 @@ export class HeaderComponent implements OnDestroy {
 
     this.projectTitleResizeObserver = new ResizeObserver(() => this.scheduleProjectTitleLayout());
     this.projectTitleResizeObserver.observe(header);
-    header.querySelectorAll('.menu, .project-actions, .upload-toolbox, .serial-selector, .header-tools, .compact-tools-toolbox')
+    header.querySelectorAll('.menu, .project-actions, .upload-toolbox, .serial-selector, .agent-toolbox, .header-tools, .compact-tools-toolbox')
       .forEach((element) => this.projectTitleResizeObserver?.observe(element));
   }
 
@@ -732,6 +736,13 @@ export class HeaderComponent implements OnDestroy {
     const nextCollapseHeaderTools = headerWidth < this.collapseHeaderToolsWidth;
     const center = headerWidth / 2;
     const leftBoundary = this.getLeftControlsBoundary(header, headerRect.left);
+    // Mirror the menu inset on the right without following the hover expansion.
+    const actions = header.querySelector<HTMLElement>('.project-actions');
+    if (actions?.offsetWidth && !actions.querySelector('.project-action:is(:hover, :focus-visible)') &&
+        !actions.getAnimations({ subtree: true }).length) {
+      const menu = header.querySelector<HTMLElement>('.menu-pill');
+      this.uiService.professionalSiderWidth.set(actions.offsetLeft + actions.offsetWidth + (menu?.offsetLeft ?? 0));
+    }
     const rightBoundary = this.getRightControlsBoundary(header, headerRect.left, headerWidth);
     const sideRoom = Math.min(
       center - leftBoundary - this.projectTitleSafeGap,
@@ -771,7 +782,7 @@ export class HeaderComponent implements OnDestroy {
   }
 
   private getRightControlsBoundary(header: HTMLElement, headerLeft: number, fallbackWidth: number): number {
-    return Array.from(header.querySelectorAll('.upload-toolbox, .serial-selector, .header-tools, .compact-tools-toolbox'))
+    return Array.from(header.querySelectorAll('.upload-toolbox, .serial-selector, .agent-toolbox, .header-tools, .compact-tools-toolbox'))
       .filter((element): element is HTMLElement => element instanceof HTMLElement && this.isVisible(element))
       .reduce((left, element) => Math.min(left, element.getBoundingClientRect().left - headerLeft), fallbackWidth);
   }

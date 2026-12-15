@@ -355,6 +355,7 @@ $header-inner-height: 46px;
     backdrop-filter: saturate(180%) blur(18px);
     box-shadow: none;
 
+    &.agent-toolbox,
     &.upload-toolbox {
       width: 42px;
       flex: 0 0 42px;

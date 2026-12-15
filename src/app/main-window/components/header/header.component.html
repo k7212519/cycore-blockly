@@ -66,6 +66,12 @@
   </button>
   }
 
+  @if (uiService.agentTool(); as agentTool) {
+  <div #agentGroup class="toolbox agent-toolbox" role="group" aria-label="智能体">
+    <ng-container [ngTemplateOutlet]="agentTool"></ng-container>
+  </div>
+  }
+
   @if (!collapseHeaderTools) {
   <div class="toolbox header-tools">
     <div class="zone ccenter">

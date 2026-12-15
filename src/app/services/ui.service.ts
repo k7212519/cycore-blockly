@@ -1,6 +1,6 @@
 /* 这个服务用来控制窗口、工具的显示和隐藏，通过 Subject 来实现组件之间的通信。
  */
-import { Injectable } from '@angular/core';
+import { Injectable, signal, TemplateRef } from '@angular/core';
 import { filter, Observable, Subject } from 'rxjs';
 import { NavigationEnd, Router } from '@angular/router';
 import { NzModalService } from 'ng-zorro-antd/modal';
@@ -11,6 +11,9 @@ import { EdaAuthService } from '../auth/eda-auth.service';
   providedIn: 'root',
 })
 export class UiService {
+  // The editor owns the template and its per-project connection, the header only hosts it.
+  readonly agentTool = signal<TemplateRef<unknown> | null>(null);
+  readonly professionalSiderWidth = signal(196);
   private readonly disabledCloudTools = new Set(['aily-chat', 'cloud-space', 'model-store']);
   private readonly exclusiveRightTools = new Set(['code-viewer', 'serial-monitor', 'user-center']);
 

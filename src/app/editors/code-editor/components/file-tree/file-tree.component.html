@@ -1,7 +1,7 @@
 <div class="file-explorer">
     <div class="file-explorer-header">
-        <span>资源管理器</span>
-        @if (nodeSelection.selected.length > 0) {
+        <span>{{ professionalMode ? '项目文件' : '资源管理器' }}</span>
+        @if (!professionalMode && nodeSelection.selected.length > 0) {
         <span class="selection-count" title="Ctrl+点击多选，Shift+点击范围选择">(已选择 {{nodeSelection.selected.length}} 项)</span>
         }
         <button class="refresh-btn" (click)="refresh()" title="刷新">

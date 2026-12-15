@@ -1,17 +1,12 @@
 <div class="library-reference">
   <div class="reference-header">
-    <div>
-      <div class="title">库参考</div>
-      <div class="subtitle">真实 Arduino 调用代码</div>
-    </div>
-    <div class="header-actions">
-      <button class="icon-btn" type="button" (click)="openLibraryManager()" title="安装库">
-        <i class="fa-light fa-box-open"></i>
-      </button>
-      <button class="icon-btn" type="button" (click)="loadReferences()" title="刷新">
-        <i class="fa-light fa-sync" [class.loading]="loading"></i>
-      </button>
-    </div>
+    <button class="manager-btn" type="button" (click)="openLibraryManager()">
+      <i class="fa-regular fa-box-open" aria-hidden="true"></i>
+      <span>库管理</span>
+    </button>
+    <button class="icon-btn" type="button" (click)="loadReferences()" title="刷新" aria-label="刷新库列表" [disabled]="loading">
+      <i class="fa-light fa-sync" [class.loading]="loading"></i>
+    </button>
   </div>
 
   <div class="reference-content sscroll">
@@ -28,7 +23,7 @@
     } @else if (categories.length === 0) {
     <div class="empty-state">
       <i class="fa-light fa-books"></i>
-      <span>当前项目暂无可展示的库参考</span>
+      <span>当前项目暂无可展示的示例</span>
     </div>
     } @else {
     @for (category of categories; track category.name) {
