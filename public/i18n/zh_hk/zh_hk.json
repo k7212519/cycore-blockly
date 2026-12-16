@@ -393,6 +393,9 @@
         "LOGIN_REQUIRED": "請先登入後再使用此功能"
     },
     "SERIAL": {
+        "BUILD_MODE": "編譯模式",
+        "INCREMENTAL_BUILD": "增量編譯",
+        "FULL_BUILD": "完整編譯",
         "SELECT_PORT_FIRST": "請先選擇串口",
         "CONNECTED": "已連接",
         "DISCONNECTED": "未連接",

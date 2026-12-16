@@ -213,6 +213,19 @@ export class ProjectService {
   };
   lastServerCompileResult: ServerCompileResult | null = null;
 
+  // Session-only preference. Never send it as a board option or change the last upload artifact.
+  private readonly fullBuildProjects = new Set<string>();
+
+  get fullBuild(): boolean {
+    return this.fullBuildProjects.has(this.currentProjectId);
+  }
+
+  set fullBuild(enabled: boolean) {
+    if (!this.currentProjectId) return;
+    if (enabled) this.fullBuildProjects.add(this.currentProjectId);
+    else this.fullBuildProjects.delete(this.currentProjectId);
+  }
+
   projectRootPath: string;
 
   // 当前项目路径的 getter 和 setter
@@ -980,8 +993,9 @@ export class ProjectService {
   }
 
   async compileServerProject(code?: string, projectId = this.currentProjectId): Promise<ServerCompileResult> {
+    const body = this.fullBuildProjects.has(projectId) ? { code, fullBuild: true } : { code };
     const result = await this.unwrap<ServerCompileResult>(
-      this.http.post<ApiResult<ServerCompileResult>>(`${API.serverProjects}/${encodeURIComponent(projectId)}/compile`, { code })
+      this.http.post<ApiResult<ServerCompileResult>>(`${API.serverProjects}/${encodeURIComponent(projectId)}/compile`, body)
     );
     if (result?.autoImportedLibraries?.length) {
       try {

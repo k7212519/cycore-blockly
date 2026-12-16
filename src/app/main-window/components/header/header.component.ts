@@ -415,6 +415,15 @@ export class HeaderComponent implements OnDestroy {
     portList0.push({ sep: true });
 
     if (this.projectService.isServerProject) {
+      const fullBuild = this.projectService.fullBuild;
+      portList0.push({
+        name: 'SERIAL.BUILD_MODE',
+        text: this.translate.instant(fullBuild ? 'SERIAL.FULL_BUILD' : 'SERIAL.INCREMENTAL_BUILD'),
+        children: [
+          { name: 'SERIAL.INCREMENTAL_BUILD', action: 'set-build-mode', data: false, check: !fullBuild },
+          { name: 'SERIAL.FULL_BUILD', action: 'set-build-mode', data: true, check: fullBuild },
+        ],
+      });
       try {
         const esp32config = await this.projectService.updateEsp32ConfigMenu('');
         if (esp32config?.length) {
@@ -1046,6 +1055,11 @@ export class HeaderComponent implements OnDestroy {
 
   // 选择子菜单项-修改编译上传配置
   async selectSubItem(subItem: IMenuItem) {
+    if (subItem.action === 'set-build-mode') {
+      this.projectService.fullBuild = subItem.data;
+      this.closePortList();
+      return;
+    }
     console.log('选择子菜单项:', subItem);
     let packageJson = await this.projectService.getPackageJson();
     packageJson['projectConfig'] = packageJson['projectConfig'] || {};

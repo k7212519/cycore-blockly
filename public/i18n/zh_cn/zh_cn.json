@@ -438,6 +438,9 @@
         "LOGIN_REQUIRED": "请先登录后再使用此功能"
     },
     "SERIAL": {
+        "BUILD_MODE": "编译模式",
+        "INCREMENTAL_BUILD": "增量编译",
+        "FULL_BUILD": "完整编译",
         "SELECT_PORT_FIRST": "请先选择串口",
         "CONNECTED": "已连接",
         "DISCONNECTED": "未连接",

@@ -438,6 +438,9 @@
         "LOGIN_REQUIRED": "Please log in first to use this feature"
     },
     "SERIAL": {
+        "BUILD_MODE": "Build mode",
+        "INCREMENTAL_BUILD": "Incremental build",
+        "FULL_BUILD": "Full build",
         "SELECT_PORT_FIRST": "Please select a serial port first",
         "CONNECTED": "Connected",
         "DISCONNECTED": "Disconnected",

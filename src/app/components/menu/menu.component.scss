@@ -112,6 +112,12 @@
       opacity: 0.6;
     }
 
+    .text:has(+ .arrow) {
+      padding-right: 18px;
+      flex-shrink: 1;
+      min-width: 0;
+    }
+
     .arrow {
       position: absolute;
       right: 10px;
