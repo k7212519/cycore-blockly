@@ -206,6 +206,18 @@ async def run(page, client, app, base):
     await call('delete_path', path='drivers', error='DIRECTORY_NOT_EMPTY')
     await call('delete_path', path='drivers', recursive=True)
     assert 'drivers/src/options.h' not in await call('list_files')
+    await call('create_file', path='B.ino', content='#include "GaugeApi.h"\nint tabValue() { return readGauge() + OFFSET; }')
+    await call('create_file', path='A.ino', content='constexpr int OFFSET = BASE + 1;')
+    await call('create_file', path='GaugeApi.h', content='#pragma once\nint readGauge();')
+    await call('create_file', path='main.cpp', content='''#include "GaugeApi.h"
+extern "C" int rawGauge();
+static int localValue() { return 3; }
+int readGauge() { return rawGauge() + localValue(); }
+''')
+    await call('create_file', path='sensor.c', content='int rawGauge(void) { return 42; }')
+    await call('create_file', path='examples/Ignore.ino', content='#error NESTED_SKETCH')
+    multi = await call('get_context')
+    assert multi['entrySketch'] == 'main.ino' and multi['sketches'][:3] == ['main.ino', 'A.ino', 'B.ino']
     await call('upload_library', name='Incomplete', files=[dict(path='src/Only.cpp', content='')], error='头文件')
     await call('list_project_tree', path='Incomplete', error='DIRECTORY_NOT_FOUND')
     files = [
@@ -251,6 +263,8 @@ async def run(page, client, app, base):
 #include <BH1750.h>
 #include <LocalGauge.h>
 BH1750 meter;
+constexpr int BASE = 10;
+static int localValue() { return 5; }
 void setup() {
   Serial.begin(115200);
   Wire.begin();
@@ -259,6 +273,7 @@ void setup() {
 void loop() {
   Serial.println(meter.readLightLevel());
   Serial.println(sampleGauge());
+  Serial.println(tabValue() + localValue());
   delay(1000);
 }
 ''')
@@ -276,10 +291,20 @@ void loop() {
     await call('save_changes', revision=fixed['revision'], **args)
     saved = await call('read_file', **args)
     assert not saved['dirty'] and 'user draft' in saved['content']
+    await call('create_file', path='unused.cpp', content='#error UNUSED_UNIT_CHECK')
+    unused = await call('compile_project')
+    assert not unused['success'] and 'UNUSED_UNIT_CHECK' in str(unused) and 'unused.cpp' in str(unused), str(unused)[-2200:]
+    await call('delete_path', path='unused.cpp')
     build = await call('compile_project')
     assert build['success'], str(build)[-1400:]
     assert 'LocalGauge' in build['manualLibraryPaths'], build
     log('ESP32-S3 verified', str(build)[:160])
+    async with page.expect_response(lambda r: r.url.endswith('/compile') and r.request.method == 'POST',
+                                    timeout=180000) as response:
+        await page.locator('.header-tools app-act-btn').first.click()
+    web_build = (await (await response.value).json())['data']
+    assert web_build['success'], web_build['text']
+    log('toolbar multi-file compilation OK')
     undo = await call('apply_patch', revision=saved['revision'], oldText='delay(1000);',
                       newText='delay(1500);', **args)
     await page.locator('.monaco-editor .view-lines').first.click(position={'x': 2, 'y': 5})

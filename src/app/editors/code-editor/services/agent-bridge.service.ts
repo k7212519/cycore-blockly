@@ -23,6 +23,17 @@ function sourcePaths(nodes: ServerFileNode[]): string[] {
     editable(node) ? [node.path] : []);
 }
 
+// Match SketchSources.ORDER on the server. Examples in library folders cannot displace main.ino.
+export function sketchPaths(nodes: ServerFileNode[]): string[] {
+  return sourcePaths(nodes).filter(p => p.endsWith('.ino')).sort((a, b) => {
+    const left = a.split('/');
+    const right = b.split('/');
+    return left.length - right.length ||
+      Number(right.at(-1) === 'main.ino') - Number(left.at(-1) === 'main.ino') ||
+      (a < b ? -1 : a > b ? 1 : 0);
+  });
+}
+
 function listDirectory(nodes: ServerFileNode[], path = '', page = 1) {
   if (path) {
     for (const part of path.split('/')) {
@@ -157,8 +168,8 @@ export class AgentBridgeService {
   private async manageFiles(editor: CodeEditorComponent, id: string, tool: string, args: RequestArgs, valid: () => boolean) {
     let path = args.path;
     if (tool === 'upload_library') {
-      const sketches = sourcePaths(await this.projects.getServerFileTree(id)).filter(p => p.endsWith('.ino'));
-      if (sketches.length !== 1) throw new Error('需要一个明确的 .ino 入口');
+      const sketches = sketchPaths(await this.projects.getServerFileTree(id));
+      if (!sketches.length) throw new Error('项目内未找到 .ino 文件');
       path = sketches[0].slice(0, sketches[0].lastIndexOf('/') + 1) + args.name;
     }
     if (!valid()) throw new Error('EDITOR_OFFLINE');
@@ -207,10 +218,10 @@ export class AgentBridgeService {
     switch (tool) {
       case 'get_context': {
         const project = await this.projects.getServerProject(id);
-        const files = await paths();
+        const sketches = sketchPaths(await this.projects.getServerFileTree(id));
         return { project: project.name, board: this.projects.currentBoardConfig?.type,
           dependencies: project.packageJson?.dependencies, activeFile: editor.selectedFile,
-          sketches: files.filter(p => p.endsWith('.ino')),
+          sketches, entrySketch: sketches[0],
           dirty: editor.openedFiles.filter(f => f.isDirty).map(f => f.path),
           allowEdit: this.connected(), allowDelete: this.connected(), allowBuild: this.connected() };
       }
@@ -238,7 +249,6 @@ export class AgentBridgeService {
           if (valid()) this.status.set('已安装 ' + args.name);
           return libs.map(({ name, version }) => ({ name, version }));
         }
-        if ((await paths()).filter(p => p.endsWith('.ino')).length !== 1) throw new Error('需要一个明确的 .ino 入口');
         if (!valid()) throw new Error('EDITOR_OFFLINE');
         const result = await this.builds.compileServerProject(id);
         if (valid()) this.status.set(result.success ? '编译成功' : '编译失败');

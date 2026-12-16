@@ -19,7 +19,7 @@ import { _ProjectService } from './services/project.service';
 import { ProfessionalLibraryReferenceComponent } from './components/professional-library-reference/professional-library-reference.component';
 import { BlocklyService } from '../blockly-editor/services/blockly.service';
 
-import { AgentBridgeService, newRevision } from './services/agent-bridge.service';
+import { AgentBridgeService, newRevision, sketchPaths } from './services/agent-bridge.service';
 
 export interface OpenedFile {
   savedContent: string;
@@ -668,33 +668,18 @@ export class CodeEditorComponent implements OnInit, AfterViewInit, OnDestroy {
       const projectId = this.projectService.currentProjectId;
       const tree = await this.projectService.getServerFileTree(projectId);
       if (this.destroyed || projectId !== this.projectService.currentProjectId) return;
-      const sketch = this.findFirstFileByExtension(tree, '.ino');
+      const [sketch] = sketchPaths(tree);
       if (!sketch) {
         return;
       }
       await this.selectedFileChange({
-        path: sketch.path,
-        title: sketch.name,
+        path: sketch,
+        title: sketch.split('/').pop()!,
         isLeaf: true
       });
     } catch (error) {
       console.warn('自动打开专业模式主文件失败:', error);
     }
-  }
-
-  private findFirstFileByExtension(nodes: any[], extension: string): any | null {
-    for (const node of nodes || []) {
-      if (!node.directory && node.name?.toLowerCase().endsWith(extension)) {
-        return node;
-      }
-      if (node.directory) {
-        const child = this.findFirstFileByExtension(node.children || [], extension);
-        if (child) {
-          return child;
-        }
-      }
-    }
-    return null;
   }
 
   /**
