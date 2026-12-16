@@ -5,6 +5,14 @@
     flex-direction: column;
     background: var(--surface-elevated);
 
+    &.professional .file-explorer-content {
+        nz-tree-node::before,
+        nz-tree-node-toggle,
+        nz-tree-node-option {
+            transition: none;
+        }
+    }
+
     .file-explorer-header {
         display: flex;
         height: 30px;

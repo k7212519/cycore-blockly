@@ -1,4 +1,4 @@
-<div class="file-explorer">
+<div class="file-explorer" [class.professional]="professionalMode">
     <div class="file-explorer-header">
         <span>{{ professionalMode ? '项目文件' : '资源管理器' }}</span>
         @if (!professionalMode && nodeSelection.selected.length > 0) {

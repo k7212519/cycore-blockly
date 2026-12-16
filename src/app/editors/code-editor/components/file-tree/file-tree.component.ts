@@ -67,9 +67,26 @@ interface InlineEditState {
   parentPath?: string;
 }
 
+const nameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'accent' });
+
+function extension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1) : '';
+}
+
+function compareByType(a: FlatFileNode, b: FlatFileNode): number {
+  if (a.isLeaf !== b.isLeaf) return a.isLeaf ? 1 : -1;
+  if (a.isLeaf) {
+    const byExtension = nameCollator.compare(extension(a.title), extension(b.title));
+    if (byExtension) return byExtension;
+  }
+  return nameCollator.compare(a.title, b.title);
+}
+
 // 动态数据源类
 class DynamicFileDataSource implements DataSource<FlatFileNode> {
   private flattenedData: BehaviorSubject<FlatFileNode[]>;
+  sortByType = false;
   private childrenLoadedSet = new Set<FlatFileNode>();
   private expandedPaths = new Set<string>(); // 保存展开的节点路径
 
@@ -119,22 +136,25 @@ class DynamicFileDataSource implements DataSource<FlatFileNode> {
     }
   }
 
+  readDirectory(path: string, level: number): FlatFileNode[] {
+    const nodes = this.fileService.readDir(path, this.hideHidden).map(file => ({
+      expandable: !file.isLeaf,
+      title: file.title,
+      level,
+      key: file.key,
+      isLeaf: file.isLeaf,
+      path: file['path']
+    }));
+    return this.sortByType ? nodes.sort(compareByType) : nodes;
+  }
+
   loadChildren(node: FlatFileNode): void {
     if (this.childrenLoadedSet.has(node)) {
       return;
     }
     node.loading = true;
 
-    // 使用 fileService 加载子文件夹内容
-    const children = this.fileService.readDir(node.path, this.hideHidden);
-    const flatChildren: FlatFileNode[] = children.map(child => ({
-      expandable: !child.isLeaf,
-      title: child.title,
-      level: node.level + 1,
-      key: child.key,
-      isLeaf: child.isLeaf,
-      path: child['path']
-    }));
+    const flatChildren = this.readDirectory(node.path, node.level + 1);
 
     node.loading = false;
     const flattenedData = this.flattenedData.getValue();
@@ -190,31 +210,42 @@ class DynamicFileDataSource implements DataSource<FlatFileNode> {
   // 增量更新节点
   updateNode(path: string, updateFn: (node: FlatFileNode) => void): void {
     const data = this.flattenedData.getValue();
-    const node = data.find(n => n.path === path);
-    if (node) {
-      updateFn(node);
-      this.flattenedData.next([...data]);
+    const index = data.findIndex(n => n.path === path);
+    if (index < 0) return;
+
+    const node = data[index];
+    updateFn(node);
+    if (this.sortByType) {
+      // 重命名时连同已加载的子树移动，保留节点引用和展开状态。
+      let start = index;
+      while (start > 0 && data[start - 1].level >= node.level) start--;
+      let end = index + 1;
+      while (end < data.length && data[end].level > node.level) end++;
+      const subtree = data.splice(index, end - index);
+      data.splice(this.insertionIndex(data, start, node), 0, ...subtree);
     }
+    this.flattenedData.next([...data]);
   }
 
-  // 添加新节点
-  addNode(parentPath: string, newNode: FlatFileNode): void {
-    const data = this.flattenedData.getValue();
-    const parentIndex = data.findIndex(n => n.path === parentPath);
-
-    if (parentIndex !== -1) {
-      // 找到插入位置（在同级节点的最后）
-      let insertIndex = parentIndex + 1;
-      const parentLevel = data[parentIndex].level;
-
-      // 找到同级节点的最后位置
-      while (insertIndex < data.length && data[insertIndex].level > parentLevel) {
-        insertIndex++;
+  private insertionIndex(data: FlatFileNode[], start: number, node: FlatFileNode): number {
+    let i = start;
+    for (; i < data.length && data[i].level >= node.level; i++) {
+      const sibling = data[i];
+      if (sibling.level !== node.level) continue;
+      if (this.sortByType) {
+        if (compareByType(node, sibling) < 0) break;
+      } else if (node.isLeaf !== sibling.isLeaf ? !node.isLeaf : node.title < sibling.title) {
+        break;
       }
-
-      data.splice(insertIndex, 0, newNode);
-      this.flattenedData.next([...data]);
     }
+    return i;
+  }
+
+  addNode(parentIndex: number, newNode: FlatFileNode): void {
+    const data = this.flattenedData.getValue();
+    const index = this.insertionIndex(data, parentIndex + 1, newNode);
+    data.splice(index, 0, newNode);
+    this.flattenedData.next([...data]);
   }
 
   // 删除节点（包括子节点）
@@ -280,16 +311,7 @@ class DynamicFileDataSource implements DataSource<FlatFileNode> {
     if (nodeIndex !== -1) {
       const node = data[nodeIndex];
       if (node.expandable) {
-        // 获取新的文件列表
-        const children = this.fileService.readDir(path, this.hideHidden);
-        const flatChildren: FlatFileNode[] = children.map(child => ({
-          expandable: !child.isLeaf,
-          title: child.title,
-          level: node.level + 1,
-          key: child.key,
-          isLeaf: child.isLeaf,
-          path: child['path']
-        }));
+        const flatChildren = this.readDirectory(path, node.level + 1);
 
         // 删除旧的子节点
         let deleteCount = 0;
@@ -391,6 +413,7 @@ export class FileTreeComponent implements OnInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges) {
+    this.dataSource.sortByType = this.professionalMode;
     if (changes['hideHidden']) {
       this.dataSource.setHideHidden(this.hideHidden);
     }
@@ -423,20 +446,7 @@ export class FileTreeComponent implements OnInit, OnChanges {
       this.isLoading = false;
     }
 
-    const files = this.fileService.readDir(path, this.hideHidden);
-    console.log('Loaded root path files:', files);
-
-    // 转换为扁平节点格式
-    const flatFiles: FlatFileNode[] = files.map(file => ({
-      expandable: !file.isLeaf,
-      title: file.title,
-      level: 0,
-      key: file.key,
-      isLeaf: file.isLeaf,
-      path: file['path']
-    }));
-
-    this.dataSource.setRootData(flatFiles);
+    this.dataSource.setRootData(this.dataSource.readDirectory(path, 0));
 
     // 恢复展开状态
     this.dataSource.restoreExpandedState();
@@ -665,7 +675,7 @@ export class FileTreeComponent implements OnInit, OnChanges {
     };
 
     // 添加临时节点到适当位置
-    this.addFileNodeDirect(parentPath, tempKey, true);
+    this.addFileNode(parentPath, tempKey, true);
 
     // 开始内联编辑
     this.startInlineEdit(tempNode, 'newFile', parentPath);
@@ -691,7 +701,7 @@ export class FileTreeComponent implements OnInit, OnChanges {
     };
 
     // 添加临时节点到适当位置
-    this.addFileNodeDirect(parentPath, tempKey, false);
+    this.addFileNode(parentPath, tempKey, false);
 
     // 开始内联编辑
     this.startInlineEdit(tempNode, 'newFolder', parentPath);
@@ -1171,103 +1181,21 @@ export class FileTreeComponent implements OnInit, OnChanges {
   // 增量更新 - 添加新文件/文件夹
   addFileNode(parentPath: string, newFileName: string, isLeaf: boolean) {
     const fullPath = joinPath(parentPath, newFileName);
-    const parentNode = this.dataSource.getCurrentData().find(n => n.path === parentPath);
-
-    if (parentNode) {
-      const newNode: FlatFileNode = {
-        expandable: !isLeaf,
-        title: newFileName,
-        level: parentNode.level + 1,
-        key: fullPath,
-        isLeaf: isLeaf,
-        path: fullPath
-      };
-
-      this.dataSource.addNode(parentPath, newNode);
-    }
-  }
-
-  // 直接添加文件节点（不依赖父节点存在）
-  addFileNodeDirect(parentPath: string, newFileName: string, isLeaf: boolean) {
-    const fullPath = joinPath(parentPath, newFileName);
     const data = this.dataSource.getCurrentData();
+    if (data.some(node => node.path === fullPath)) return;
 
-    // 检查文件是否已存在
-    const existingNode = data.find(n => n.path === fullPath);
-    if (existingNode) {
-      return; // 文件已存在，不重复添加
-    }
+    const isRoot = parentPath === this.rootPath;
+    const parentIndex = isRoot ? -1 : data.findIndex(node => node.path === parentPath);
+    if (!isRoot && parentIndex < 0) return;
 
-    // 寻找合适的插入位置
-    let insertLevel = 0;
-    let insertIndex = data.length; // 默认插入到末尾
-
-    // 如果是根目录，直接插入到顶层
-    if (parentPath === this.rootPath) {
-      insertLevel = 0;
-      // 按文件类型和字母顺序排序：文件夹在前，文件在后
-      for (let i = 0; i < data.length; i++) {
-        if (data[i].level === 0) {
-          if (isLeaf && !data[i].isLeaf) {
-            // 新文件，当前是文件夹，继续查找
-            continue;
-          } else if (!isLeaf && data[i].isLeaf) {
-            // 新文件夹，当前是文件，插入这里
-            insertIndex = i;
-            break;
-          } else if (data[i].title > newFileName) {
-            // 同类型，按字母顺序
-            insertIndex = i;
-            break;
-          }
-        } else if (data[i].level < 0) {
-          // 已经到了下一层，停止
-          break;
-        }
-      }
-    } else {
-      // 寻找父节点
-      const parentNodeIndex = data.findIndex(n => n.path === parentPath);
-      if (parentNodeIndex !== -1) {
-        const parentNode = data[parentNodeIndex];
-        insertLevel = parentNode.level + 1;
-
-        // 找到同级节点的末尾位置，并按照文件类型和字母顺序排序
-        insertIndex = parentNodeIndex + 1;
-        while (insertIndex < data.length && data[insertIndex].level > parentNode.level) {
-          if (data[insertIndex].level === insertLevel) {
-            if (isLeaf && !data[insertIndex].isLeaf) {
-              // 新文件，当前是文件夹，继续查找
-            } else if (!isLeaf && data[insertIndex].isLeaf) {
-              // 新文件夹，当前是文件，插入这里
-              break;
-            } else if (data[insertIndex].title > newFileName) {
-              // 同类型，按字母顺序
-              break;
-            }
-          }
-          insertIndex++;
-        }
-      } else {
-        // 父节点不存在，可能需要先展开父节点
-        console.warn('Parent node not found:', parentPath);
-        return;
-      }
-    }
-
-    const newNode: FlatFileNode = {
+    this.dataSource.addNode(parentIndex, {
       expandable: !isLeaf,
       title: newFileName,
-      level: insertLevel,
+      level: isRoot ? 0 : data[parentIndex].level + 1,
       key: fullPath,
-      isLeaf: isLeaf,
+      isLeaf,
       path: fullPath
-    };
-
-    // 直接插入到数据中
-    data.splice(insertIndex, 0, newNode);
-    // 使用flattenedData.next来触发更新，避免完全重置
-    this.dataSource['flattenedData'].next([...data]);
+    });
   }
 
   // 增量更新 - 删除文件/文件夹
