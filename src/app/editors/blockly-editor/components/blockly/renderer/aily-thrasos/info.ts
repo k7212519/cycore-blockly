@@ -10,6 +10,8 @@ const Types = Blockly.blockRendering.Types;
 
 export class RenderInfo extends Blockly.thrasos.RenderInfo {
 
+  statementEndPadding = 0;
+
   constructor(renderer: any, block: BlockSvg) {
     super(renderer, block);
   }
@@ -55,6 +57,10 @@ export class RenderInfo extends Blockly.thrasos.RenderInfo {
         activeRow.elements.push(fieldInfo);
       }
       this.addInput_(input, activeRow);
+      if (this.statementEndPadding && input instanceof Blockly.inputs.StatementInput) {
+        const statement = activeRow.getLastInput();
+        if (statement) statement.width += this.statementEndPadding;
+      }
       lastInput = input;
     }
 

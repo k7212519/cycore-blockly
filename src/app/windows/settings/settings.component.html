@@ -1,4 +1,4 @@
-<div class="settings-window">
+<div class="settings-window" [class.embedded]="modalRef">
   <div class="settings-header">
     <button type="button" class="back-btn ccenter" (click)="cancel()">
       <i class="fa-regular fa-chevron-left"></i>
@@ -48,10 +48,22 @@
             <h2 class="section-title">{{ 'SETTINGS.SECTIONS.BLOCKLY' | translate }}</h2>
             <div class="right-inner">
               <div class="item">
-                <div>{{ 'SETTINGS.FIELDS.FLYOUT_AUTO_CLOSE' | translate }}:</div>
-                <nz-switch [(ngModel)]="configData.blockly.flyoutAutoClose" [ngModelOptions]="{standalone: true}"
-                  [ngModel]="configData.blockly.flyoutAutoClose !== false"
-                  (ngModelChange)="configData.blockly.flyoutAutoClose = $event"></nz-switch>
+                <div id="block-style-label">{{ 'SETTINGS.FIELDS.BLOCK_STYLE' | translate }}:</div>
+                <nz-radio-group [(ngModel)]="selectedBlockStyle" nzSize="small" nzButtonStyle="solid"
+                  role="radiogroup" aria-labelledby="block-style-label">
+                  <label nz-radio-button nzValue="rounded">
+                    <svg class="style-sample" viewBox="0 0 32 20" aria-hidden="true">
+                      <path d="M6 2h1c2 0 2 3 5 3s3-3 5-3h9q5 0 5 5v4q0 5-5 5h-9c-2 0-2 3-5 3s-3-3-5-3H6q-5 0-5-5V7q0-5 5-5Z"/>
+                    </svg>
+                    {{ 'SETTINGS.FIELDS.BLOCK_ROUNDED' | translate }}
+                  </label>
+                  <label nz-radio-button nzValue="classic">
+                    <svg class="style-sample" viewBox="0 0 32 20" aria-hidden="true">
+                      <path d="M1 2h7c2 0 2 3 4 3s2-3 4-3h15v14H16c-2 0-2 3-4 3s-2-3-4-3H1Z"/>
+                    </svg>
+                    {{ 'SETTINGS.FIELDS.BLOCK_CLASSIC' | translate }}
+                  </label>
+                </nz-radio-group>
               </div>
             </div>
           </div>

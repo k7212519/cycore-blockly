@@ -15,7 +15,7 @@ export class Renderer extends Blockly.thrasos.Renderer {
     return new ConstantProvider();
   }
 
-  override makeRenderInfo_(block: any): Blockly.thrasos.RenderInfo {
+  override makeRenderInfo_(block: BlockSvg): RenderInfo {
     let acon = getBlockDefinition(block.type);
     if (block && acon) {
       if (acon && typeof acon === "string" && !acon.includes("fa-")) {

@@ -607,6 +607,19 @@ export class HeaderComponent implements OnDestroy {
         });
         break;
       case 'settings-open':
+        // Navigating away would dispose the Blockly workspace and its undo stack.
+        if (this.router.url.startsWith('/main/blockly-editor')) {
+          const { SettingsComponent } = await import('../../../windows/settings/settings.component');
+          this.modal.create({
+            nzContent: SettingsComponent,
+            nzWidth: 700,
+            nzCentered: true,
+            nzClosable: false,
+            nzFooter: null,
+            nzBodyStyle: { padding: '0' },
+          });
+          break;
+        }
         this.uiService.openWindow({
           ...item.data,
           queryParams: { returnUrl: this.router.url }

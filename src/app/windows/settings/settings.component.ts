@@ -1,14 +1,14 @@
-import { Component, ElementRef, OnDestroy, ViewChild } from '@angular/core';
+import { Component, ElementRef, inject, OnDestroy, ViewChild } from '@angular/core';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { UiService } from '../../services/ui.service';
 import { NzRadioModule } from 'ng-zorro-antd/radio';
 import { TranslationService } from '../../services/translation.service';
-import { ConfigService } from '../../services/config.service';
+import { BlockStyle, ConfigService } from '../../services/config.service';
 import { SimplebarAngularModule } from 'simplebar-angular';
 import { TranslateModule } from '@ngx-translate/core';
-import { NzSwitchModule } from 'ng-zorro-antd/switch';
+import { NzModalRef } from 'ng-zorro-antd/modal';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ThemeMode, ThemeService } from '../../services/theme.service';
 
@@ -20,8 +20,7 @@ import { ThemeMode, ThemeService } from '../../services/theme.service';
     NzButtonModule,
     NzRadioModule,
     SimplebarAngularModule,
-    TranslateModule,
-    NzSwitchModule
+    TranslateModule
   ],
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.scss',
@@ -60,9 +59,8 @@ export class SettingsComponent implements OnDestroy {
     return this.translationService.getSelectedLanguage();
   }
 
-  get configData() {
-    return this.configService.data;
-  }
+  readonly modalRef = inject(NzModalRef, { optional: true });
+  selectedBlockStyle: BlockStyle = 'rounded';
 
   private returnUrl = '';
   selectedTheme: ThemeMode = 'dark';
@@ -82,6 +80,7 @@ export class SettingsComponent implements OnDestroy {
   async ngOnInit() {
     this.returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') || '';
     await this.configService.init();
+    this.selectedBlockStyle = this.configService.data.blockly.style;
     this.originalTheme = this.themeService.currentTheme;
     this.selectedTheme = this.originalTheme;
   }
@@ -143,6 +142,7 @@ export class SettingsComponent implements OnDestroy {
   }
 
   async apply() {
+    this.configService.data.blockly.style = this.selectedBlockStyle;
     await this.themeService.confirm(this.selectedTheme);
     this.themeCommitted = true;
     // 保存完毕后关闭窗口或回到进入设置前的页面
@@ -156,6 +156,10 @@ export class SettingsComponent implements OnDestroy {
   }
 
   private closeOrReturn() {
+    if (this.modalRef) {
+      this.modalRef.close();
+      return;
+    }
     if (this.returnUrl) {
       this.router.navigateByUrl(this.returnUrl);
       return;

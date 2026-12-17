@@ -28,8 +28,23 @@ describe('ConfigService hardware catalogs', () => {
     const initialized = config.init();
     http.expectNone(() => true);
     await initialized;
-    expect(config.data.blockly.renderer).toBeTruthy();
+    expect(['rounded', 'classic']).toContain(config.data.blockly.style);
     expect(config.isHardwareIndexLoaded).toBeFalse();
+  });
+
+  it('defaults legacy Blockly settings to rounded without losing toolbox preferences', async () => {
+    spyOn(Storage.prototype, 'getItem').and.returnValue(JSON.stringify({
+      blockly: { renderer: 'thrasos', flyoutAutoClose: false },
+    }));
+    await config.init();
+    expect(config.data.blockly.style).toBe('rounded');
+    expect(config.data.blockly.flyoutAutoClose).toBeFalse();
+  });
+
+  it('keeps a previously selected classic block style', async () => {
+    spyOn(Storage.prototype, 'getItem').and.returnValue('{"blockly":{"style":"classic"}}');
+    await config.init();
+    expect(config.data.blockly.style).toBe('classic');
   });
 
   it('loads public hardware data on demand without sending authorization', async () => {

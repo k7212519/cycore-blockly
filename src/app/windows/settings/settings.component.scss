@@ -8,6 +8,34 @@
   background: var(--surface-base);
 }
 
+.settings-window.embedded {
+  width: 100%;
+  height: min(620px, 90vh);
+  border-radius: 16px;
+
+  .section:not(:last-child) {
+    margin-bottom: 20px;
+    padding-bottom: 18px;
+  }
+
+  .section-title {
+    margin-bottom: 12px;
+  }
+
+  .item {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+}
+
+.style-sample {
+  width: 23px;
+  height: 16px;
+  vertical-align: -3px;
+  margin-right: 3px;
+  fill: currentColor;
+}
+
 .settings-header {
   min-height: 92px;
   box-sizing: border-box;
@@ -180,8 +208,7 @@ ngx-simplebar {
   gap: 18px;
   color: var(--text-primary);
 
-  nz-radio-group,
-  nz-switch {
+  nz-radio-group {
     flex: 0 0 auto;
   }
 

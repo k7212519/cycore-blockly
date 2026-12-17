@@ -29,7 +29,7 @@ import { convertAbiToAbsWithLineMap } from '../../../../tools/aily-chat/public-a
 import { BitmapUploadResponse, GlobalServiceManager } from '../../services/bitmap-upload.service';
 
 import './renderer/aily-icon';
-import './renderer/aily-thrasos/thrasos';
+import { CycoreRenderer } from './renderer/cycore/renderer';
 import './renderer/aily-zelos/zelos';
 import './custom-category';
 import './custom-field/field-bitmap';
@@ -335,7 +335,7 @@ export class BlocklyComponent implements OnInit, OnDestroy {
     // },
     // theme: Blockly.Theme.defineTheme('zelos', DEV_THEME),
     theme: DarkTheme,
-    renderer: 'thrasos',
+    renderer: 'cycore',
     trashcan: true,
     grid: {
       spacing: 20, // 网格间距为20像素
@@ -399,7 +399,22 @@ export class BlocklyComponent implements OnInit, OnDestroy {
     // 订阅配置重载，实时应用 flyoutAutoClose 等 blockly 配置
     this.configService.configReloaded$
       .pipe(takeUntil(this.destroy$))
-      .subscribe(() => this.applyFlyoutAutoClose());
+      .subscribe(() => {
+        this.applyBlockStyle();
+        this.applyFlyoutAutoClose();
+      });
+  }
+
+  private applyBlockStyle(): void {
+    if (!this.workspace) return;
+    const rounded = this.configData.blockly.style !== 'classic';
+    const flyout = this.workspace.getFlyout()?.getWorkspace();
+    for (const workspace of [this.workspace, flyout, this.minimap?.['minimapWorkspace']]) {
+      const renderer = workspace?.getRenderer();
+      if (renderer instanceof CycoreRenderer) {
+        renderer.setRounded(rounded, workspace);
+      }
+    }
   }
 
   private applyTheme(theme: 'dark' | 'light'): void {
@@ -588,8 +603,6 @@ export class BlocklyComponent implements OnInit, OnDestroy {
       
       // 在工作区创建前设置 block registry 拦截
       this.setupBlockRegistryInterception();
-      // 获取当前blockly渲染器
-      this.options.renderer = this.configData.blockly.renderer ? ('aily-' + this.configData.blockly.renderer) : 'thrasos';
 
       this.options.toolbox = this.toolbox;
       this.workspace = Blockly.inject('blocklyDiv', this.options);
@@ -612,6 +625,7 @@ export class BlocklyComponent implements OnInit, OnDestroy {
         if (fr) fr.update = () => {};
       }
 
+      this.applyBlockStyle();
       this.workspace.addChangeListener(BlockDynamicConnection.finalizeConnections);
 
       // 监听容器尺寸变化，刷新 Blockly 工作区并同步窄屏工具箱折叠状态

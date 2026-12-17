@@ -4,6 +4,8 @@ import { NzMessageService } from 'ng-zorro-antd/message';
 import { lastValueFrom, Subject } from 'rxjs';
 import { getApiBaseUrl, setRegistryUrl, setToolWebUrl } from '../configs/api.config';
 
+export type BlockStyle = 'rounded' | 'classic';
+
 @Injectable({
   providedIn: 'root',
 })
@@ -46,7 +48,13 @@ export class ConfigService {
     }
     const stored = localStorage.getItem(ConfigService.STORAGE_KEY);
     const storedConfig = stored ? JSON.parse(stored) : {};
-    this.data = { ...this.createBrowserDefaultConfig(), ...storedConfig };
+    const defaults = this.createBrowserDefaultConfig();
+    this.data = {
+      ...defaults,
+      ...storedConfig,
+      // Earlier installs saved the engine name even without an explicit style preference.
+      blockly: { ...defaults.blockly, ...storedConfig.blockly },
+    };
     this.data.selectedLanguage ||= this.get_lang_filename(navigator.language);
     setRegistryUrl(this.getCurrentNpmRegistry());
     setToolWebUrl(this.getCurrentRegionConfig()?.tool_web || 'https://tool.aily.pro');
@@ -107,7 +115,7 @@ export class ConfigService {
         autoSave: false
       },
       blockly: {
-        renderer: 'thrasos'
+        style: 'rounded'
       },
       codeEditor: {
         fontSize: 14
@@ -801,7 +809,7 @@ interface AppConfig {
   };
 
   blockly: {
-    renderer: string; // Blockly渲染器
+    style: BlockStyle;
   }
 
   codeEditor?: {
