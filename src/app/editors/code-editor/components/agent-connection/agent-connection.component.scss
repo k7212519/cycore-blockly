@@ -18,15 +18,17 @@ button, a {
   position: relative;
   width: 40px;
   height: 40px;
-  color: var(--text-secondary);
+  font-size: 22px;
+  color: var(--toolbar-ink);
   border-radius: 50%;
-  transition: color .16s, background .16s;
-  svg { transition: transform .16s; }
-  &:hover, &[aria-expanded=true] {
-    color: var(--text-primary);
-    background: var(--overlay-hover);
-    svg { transform: scale(1.07); }
+  transition: color 150ms, background-color 150ms;
+  &:hover { background: var(--toolbar-hover); }
+  &[aria-expanded=true] {
+    color: var(--toolbar-focus);
+    background: var(--toolbar-active);
   }
+  &:focus-visible { outline-color: var(--toolbar-focus); }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
   &.paired::after, &.waiting::after {
     content: '';
     position: absolute;

@@ -1,11 +1,12 @@
 import { Component, ElementRef, EventEmitter, Input, Output, ViewChild, signal } from '@angular/core';
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { NzToolTipModule } from 'ng-zorro-antd/tooltip';
+import { ToolbarIconComponent } from '../../../../components/menu/toolbar-icon.component';
 import type { AgentBridgeService } from '../../services/agent-bridge.service';
 
 @Component({
   selector: 'app-agent-connection',
-  imports: [OverlayModule, NzToolTipModule],
+  imports: [OverlayModule, NzToolTipModule, ToolbarIconComponent],
   templateUrl: './agent-connection.component.html',
   styleUrl: './agent-connection.component.scss',
 })
