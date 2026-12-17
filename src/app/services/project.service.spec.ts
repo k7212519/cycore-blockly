@@ -94,15 +94,23 @@ describe('ProjectService editor initialization', () => {
 
   it('fetches details on direct entry and never reuses another project', async () => {
     await service.getEditorProject('a');
+    expect(service.stateSubject.value).toBe('loading');
     await service.projectOpenById('a');
     await service.getEditorProject('b');
     expect(service.getServerProject).toHaveBeenCalledWith('b');
     expect(service.getServerProject).toHaveBeenCalledTimes(3);
   });
 
+  it('ends the loading notification when fetching the project fails', async () => {
+    (service.getServerProject as jasmine.Spy).and.rejectWith(new Error('offline'));
+    await expectAsync(service.projectOpenById('a')).toBeRejectedWithError('offline');
+    expect(service.stateSubject.value).toBe('error');
+  });
+
   it('discards details when navigation is cancelled', async () => {
     (service as any).router.navigate = async () => false;
     await service.projectOpenById('a');
+    expect(service.stateSubject.value).not.toBe('loading');
     await service.getEditorProject('a');
     expect(service.getServerProject).toHaveBeenCalledTimes(2);
   });

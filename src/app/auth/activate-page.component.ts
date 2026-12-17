@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { finalize } from 'rxjs/operators';
+import { postLoginUrl } from './auth.guard';
 import { EdaAuthService } from './eda-auth.service';
 
 @Component({
@@ -39,9 +40,7 @@ export class ActivatePageComponent {
         next: () => {
           this.message.success('L2 产品权限已激活');
           const redirect = this.route.snapshot.queryParamMap.get('redirect');
-          void this.router.navigateByUrl(
-            redirect?.startsWith('/') && !redirect.startsWith('//') ? redirect : '/main/guide'
-          );
+          void this.router.navigateByUrl(postLoginUrl(this.router, redirect), { replaceUrl: true });
         },
         error: (error: Error) => this.message.error(error.message || '激活失败'),
       });

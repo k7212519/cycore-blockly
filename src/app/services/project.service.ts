@@ -320,6 +320,8 @@ export class ProjectService {
       this.openingProject = undefined;
       return project;
     }
+    // Direct links bypass projectOpenById and its loading notification.
+    this.stateSubject.next('loading');
     return this.getServerProject(projectId);
   }
 
@@ -331,20 +333,21 @@ export class ProjectService {
     await this.close(false);
     await new Promise(resolve => setTimeout(resolve, 100));
     this.stateSubject.next('loading');
-    const projectInfo = await this.getServerProject(projectId);
-    this.currentProjectId = projectId;
-    this.currentPackageData = projectInfo.packageJson || { name: projectInfo.name };
-    const editorRoute = projectInfo.editor === 'code' ? '/main/code-editor' : '/main/blockly-editor';
-    this.openingProject = projectInfo;
     let navigated = false;
     try {
+      const projectInfo = await this.getServerProject(projectId);
+      this.currentProjectId = projectId;
+      this.currentPackageData = projectInfo.packageJson || { name: projectInfo.name };
+      const editorRoute = projectInfo.editor === 'code' ? '/main/code-editor' : '/main/blockly-editor';
+      this.openingProject = projectInfo;
       navigated = await this.router.navigate([editorRoute], {
         queryParams: { projectId },
         replaceUrl: true
       });
     } finally {
-      if (!navigated && this.openingProject === projectInfo) {
+      if (!navigated && (!this.currentProjectId || this.currentProjectId === projectId)) {
         this.openingProject = undefined;
+        if (this.stateSubject.value === 'loading') this.stateSubject.next('error');
       }
     }
   }

@@ -3,7 +3,8 @@ import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { finalize } from 'rxjs/operators';
+import { firstValueFrom } from 'rxjs';
+import { postLoginUrl } from './auth.guard';
 import { EdaAuthService } from './eda-auth.service';
 
 @Component({
@@ -35,7 +36,8 @@ export class LoginPageComponent {
     }
   }
 
-  submit(): void {
+  async submit(): Promise<void> {
+    if (this.submitting) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -43,40 +45,32 @@ export class LoginPageComponent {
 
     const value = this.form.getRawValue();
     this.submitting = true;
-    this.auth
-      .login(value)
-      .pipe(finalize(() => (this.submitting = false)))
-      .subscribe({
-        next: (response) => {
-          if (value.rememberMe) {
-            localStorage.setItem('eda_saved_username', value.username.trim());
-          } else {
-            localStorage.removeItem('eda_saved_username');
-          }
+    try {
+      const response = await firstValueFrom(this.auth.login(value));
+      if (value.rememberMe) {
+        localStorage.setItem('eda_saved_username', value.username.trim());
+      } else {
+        localStorage.removeItem('eda_saved_username');
+      }
 
-          if (response.data.productAccess?.status !== 'ACTIVE') {
-            this.message.warning(
-              response.data.productAccess?.status === 'REVOKED'
-                ? 'L2 产品权限已被撤销，请联系管理员或输入新的 L2 激活码'
-                : '账号登录成功，请输入 L2 激活码开通使用权限'
-            );
-            void this.router.navigate(['/activate'], {
-              queryParams: { redirect: this.safeRedirect(this.route.snapshot.queryParamMap.get('redirect')) },
-            });
-            return;
-          }
+      const redirect = postLoginUrl(this.router, this.route.snapshot.queryParamMap.get('redirect'));
+      if (response.data.productAccess?.status !== 'ACTIVE') {
+        this.message.warning(
+          response.data.productAccess?.status === 'REVOKED'
+            ? 'L2 产品权限已被撤销，请联系管理员或输入新的 L2 激活码'
+            : '账号登录成功，请输入 L2 激活码开通使用权限'
+        );
+        await this.router.navigate(['/activate'], { queryParams: { redirect }, replaceUrl: true });
+        return;
+      }
 
-          this.message.success('登录成功');
-          const redirect = this.route.snapshot.queryParamMap.get('redirect');
-          void this.router.navigateByUrl(this.safeRedirect(redirect));
-        },
-        error: (error: Error) => this.message.error(error.message || '登录失败'),
-      });
-  }
-
-  private safeRedirect(redirect: string | null): string {
-    return redirect?.startsWith('/') && !redirect.startsWith('//')
-      ? redirect
-      : '/main/guide';
+      if (await this.router.navigateByUrl(redirect, { replaceUrl: true })) {
+        this.message.success('登录成功');
+      }
+    } catch (error) {
+      this.message.error(error instanceof Error ? error.message : '登录失败');
+    } finally {
+      this.submitting = false;
+    }
   }
 }

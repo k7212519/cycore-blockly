@@ -24,12 +24,19 @@ export class AppComponent implements OnInit, OnDestroy {
   private themeService = inject(ThemeService);
   private router = inject(Router);
   private message = inject(NzMessageService);
-  private sessionInvalidatedSubscription = new Subscription();
+  private readonly subscriptions = new Subscription();
+  private sessionWarningId?: string;
 
   async ngOnInit() {
-    this.sessionInvalidatedSubscription = this.edaAuthService.sessionInvalidated$.subscribe(
+    this.subscriptions.add(this.edaAuthService.sessionInvalidated$.subscribe(
       reason => this.handleSessionInvalidated(reason)
-    );
+    ));
+    this.subscriptions.add(this.edaAuthService.authenticated$.subscribe(authenticated => {
+      if (authenticated && this.sessionWarningId) {
+        this.message.remove(this.sessionWarningId);
+        this.sessionWarningId = undefined;
+      }
+    }));
     await this.configService.init();
     this.themeService.initialize();
     await this.translationService.init();
@@ -37,14 +44,18 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.sessionInvalidatedSubscription.unsubscribe();
+    this.subscriptions.unsubscribe();
   }
 
   private handleSessionInvalidated(reason: string): void {
-    const redirect = this.router.url.startsWith('/login') ? null : this.router.url;
-    this.message.warning(reason, { nzDuration: 6000 });
+    this.sessionWarningId = this.message.warning(reason, { nzDuration: 6000 }).messageId;
+
+    // During initial navigation router.url is still '/'. The guard owns that
+    // redirect and has the actual destination, including project query params.
+    if (!this.router.navigated || this.router.url.startsWith('/login')) return;
     void this.router.navigate(['/login'], {
-      queryParams: redirect ? { redirect } : undefined,
+      queryParams: { redirect: this.router.url },
+      replaceUrl: true,
     });
   }
 }

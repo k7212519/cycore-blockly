@@ -19,7 +19,7 @@ import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
 import { NpmService } from '../services/npm.service';
 import { SimulatorComponent } from '../tools/simulator/simulator.component';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
-import { filter } from 'rxjs';
+import { distinctUntilChanged, filter, finalize, map } from 'rxjs';
 import { ConfigService } from '../services/config.service';
 import { NzToolTipModule } from 'ng-zorro-antd/tooltip';
 import { UserCenterComponent } from '../tools/user-center/user-center.component';
@@ -56,6 +56,7 @@ import { NotificationComponent } from '../components/notification/notification.c
 export class MainWindowComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = inject(TranslateService);
+  private projectNoticeId?: string;
   @ViewChild('logComponent') logComponent!: LogComponent;
 
   showRbox = false;
@@ -163,20 +164,24 @@ export class MainWindowComponent {
       this.cd.detectChanges();
     });
 
-    this.projectService.stateSubject.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((state) => {
+    this.projectService.stateSubject.pipe(
+      map(state => ({ state, projectId: this.projectService.currentProjectId })),
+      distinctUntilChanged((a, b) => a.state === b.state && a.projectId === b.projectId),
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.clearProjectNotice()),
+    ).subscribe(({ state }) => {
+      this.clearProjectNotice();
       switch (state) {
         case 'loading':
-          this.uiService.updateFooterState({
-            state: 'loading',
-            text: this.translate.instant('PROJECT.LOADING'),
-          });
+        case 'loaded': {
+          const loading = state === 'loading';
+          const text = this.translate.instant(loading ? 'PROJECT.LOADING' : 'BLOCKLY_EDITOR.PROJECT_LOAD_SUCCESS');
+          this.uiService.updateFooterState({ state: loading ? 'loading' : 'done', text });
+          this.projectNoticeId = (loading
+            ? this.message.loading(text, { nzDuration: 0 })
+            : this.message.success(text)).messageId;
           break;
-        case 'loaded':
-          this.uiService.updateFooterState({
-            state: 'done',
-            text: this.translate.instant('BLOCKLY_EDITOR.PROJECT_LOAD_SUCCESS'),
-          });
-          break;
+        }
         case 'saving':
           this.message.loading('Project Saving...');
           break;
@@ -194,6 +199,13 @@ export class MainWindowComponent {
       this.cd.detectChanges();
     });
 
+  }
+
+  private clearProjectNotice(): void {
+    if (this.projectNoticeId) {
+      this.message.remove(this.projectNoticeId);
+      this.projectNoticeId = undefined;
+    }
   }
 
   closeRightBox() {
