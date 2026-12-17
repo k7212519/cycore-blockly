@@ -238,21 +238,26 @@
                     height: 36px;
                     width: 36px;
                     margin-right: 9px;
-                    border-radius: 12px;
-                    background:
-                        linear-gradient(180deg, rgba(103, 232, 249, 0.12), rgba(139, 92, 246, 0.08)),
-                        rgba(255, 255, 255, 0.045);
-                    color: #d7f3ff;
+                    border-radius: 10px;
+                    background: var(--brand-gradient-soft);
+                    color: #8acaff;
+                    --module-base: #ac9aff;
+                    --module-code: #162959;
+                    overflow: hidden;
 
+                    // A missing glyph generates no line, leaving the SVG in view.
                     i {
-                        font-size: 22px;
+                        display: block;
+                        text-align: center;
+                        font-size: 21px;
+                        line-height: 36px;
                     }
 
                     .library-svg-icon {
-                        width: 30px;
-                        height: 30px;
                         display: block;
-                        filter: drop-shadow(0 4px 10px rgba(103, 232, 249, 0.12));
+                        width: 26px;
+                        height: 26px;
+                        margin: 5px auto;
                     }
                 }
             }
@@ -402,8 +407,9 @@
             color: #475467;
 
             .icon {
-                color: #344054;
-                background: var(--brand-gradient-soft);
+                color: #3866d6;
+                --module-base: #7957db;
+                --module-code: white;
             }
         }
     }
