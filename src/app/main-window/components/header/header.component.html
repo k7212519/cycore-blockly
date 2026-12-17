@@ -55,7 +55,8 @@
 
   @if(isLoaded()){
   <button type="button" class="serial-selector ccenter" (click)="openPortList($event)"
-    aria-haspopup="menu" [attr.aria-expanded]="showPortList" [class.connected]="currentPort"
+    aria-haspopup="menu" [attr.aria-expanded]="showPortList && configList.length > 0"
+    [attr.aria-busy]="showPortList && !configList.length" [class.connected]="currentPort"
     [attr.aria-label]="('SERIAL.PORT' | translate) + ' · ' + (currentPort || ('SERIAL.DISCONNECTED' | translate))">
     <app-toolbar-icon name="port" />
     <span class="serial-status">
@@ -130,7 +131,7 @@
 }
 <!-- device port list -->
 @if (showPortList) {
-<app-menu class="ports" [position]="portListPosition" [width]="portMenuWidth" [toolbar]="true" [menuList]="configList"
+<app-menu class="ports" [hidden]="!configList.length" [position]="portListPosition" [width]="portMenuWidth" [toolbar]="true" [menuList]="configList"
   submenuDirection="left"
   (closeEvent)="closePortList()" [keywords]="boardKeywords" (itemClickEvent)="selectPort($event)"
   (subItemClickEvent)="selectSubItem($event)"></app-menu>

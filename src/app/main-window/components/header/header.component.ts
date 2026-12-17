@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectorRef, Component, ElementRef, isDevMode, OnDestroy, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, ElementRef, inject, isDevMode, OnDestroy, ViewChild } from '@angular/core';
 import { HEADER_BTNS, HEADER_MENU } from '../../../configs/menu.config';
 import { NzToolTipModule } from 'ng-zorro-antd/tooltip';
 import { ProjectService } from '../../../services/project.service';
@@ -25,7 +25,8 @@ import { PlatformService } from '../../../services/platform.service';
 import { AppItem } from '../../../tools/app-store/app-store.config';
 import { APP_LIST } from '../../../configs/tool.config';
 import { EdaAuthService } from '../../../auth/eda-auth.service';
-import { firstValueFrom, Subscription } from 'rxjs';
+import { distinctUntilChanged, firstValueFrom, Subscription } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ThemeService } from '../../../services/theme.service';
 import { ActionService } from '../../../services/action.service';
 import { getApiBaseUrl, getIotPlatformUrl } from '../../../configs/api.config';
@@ -61,6 +62,7 @@ export class HeaderComponent implements OnDestroy {
     .map(action => this.headerMenu.find(item => item.action === action))
     .filter((item): item is IMenuItem => Boolean(item));
 
+  private readonly destroyRef = inject(DestroyRef);
   private serialPortsChangedSubscription?: Subscription;
   private routeEventsSubscription?: Subscription;
   private workflowStateSubscription?: Subscription;
@@ -261,7 +263,17 @@ export class HeaderComponent implements OnDestroy {
     this.observeProjectTitleLayout();
     this.scheduleProjectTitleLayout();
 
-    this.projectService.stateSubject.subscribe((state) => {
+    this.projectService.currentProjectId$.pipe(
+      distinctUntilChanged(), takeUntilDestroyed(this.destroyRef)
+    ).subscribe(() => {
+      this.closePortList();
+      this.uploadMenu = undefined;
+    });
+
+    this.projectService.stateSubject.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((state) => {
+      if ((state === 'loaded' || state === 'saved') && this.projectService.isServerProject) {
+        void this.getUploadMenu();
+      }
       if (state == 'loaded' || state == 'saved' || (state === 'error' && this.isLoaded())) {
         // 将headerMenu中有disabled的按钮置为可用
         this.headerMenu.forEach((menu) => {
@@ -366,7 +378,13 @@ export class HeaderComponent implements OnDestroy {
   }
 
   showPortList = false;
-  configList: PortItem[] = []
+  configList: PortItem[] = [];
+  private portListRequest?: symbol;
+  private uploadMenu?: {
+    projectId: string;
+    packageData: ProjectService['currentPackageData'];
+    request: Promise<IMenuItem[]>;
+  };
   boardKeywords = []; // 这个用来高亮显示正确开发板，如['arduino uno']，则端口菜单中如有包含'arduino uno'的串口则高亮显示
   openPortList(event?: MouseEvent) {
     if (this.showPortList && (event?.currentTarget as HTMLElement)?.matches('.serial-selector')) {
@@ -388,14 +406,14 @@ export class HeaderComponent implements OnDestroy {
     }
     let boardname = (this.currentBoard || '').replace(' 2560', ' ').replace(' R3', '');
     this.boardKeywords = [boardname];
-    this.getDevicePortList();
+    this.configList = [];
     this.showPortList = true;
-    // this.cd.detectChanges();
+    void this.getDevicePortList();
   }
 
   closePortList() {
     this.showPortList = false;
-    // this.cd.detectChanges();
+    this.portListRequest = undefined;
   }
 
   selectPort(item) {
@@ -409,8 +427,36 @@ export class HeaderComponent implements OnDestroy {
     this.scheduleProjectTitleLayout();
   }
 
+  // Share the prefetch with clicks. Saving project settings replaces currentPackageData.
+  private getUploadMenu(): Promise<IMenuItem[]> {
+    const { currentProjectId: projectId, currentPackageData: packageData } = this.projectService;
+    const cached = this.uploadMenu;
+    if (cached && cached.projectId === projectId && cached.packageData === packageData) {
+      return cached.request;
+    }
+
+    const request: Promise<IMenuItem[]> = this.projectService.updateEsp32ConfigMenu('')
+      .catch(error => {
+        console.warn('获取服务端烧录配置菜单失败:', error);
+        return null;
+      })
+      .then(items => {
+        // A valid empty menu is cacheable. A failed request should retry on next open.
+        if (!items && this.uploadMenu?.request === request) this.uploadMenu = undefined;
+        return items ?? [];
+      });
+    this.uploadMenu = { projectId, packageData, request };
+    return request;
+  }
+
   async getDevicePortList() {
-    let portList0: IMenuItem[] = await this.serialService.getSerialPorts();
+    const request = this.portListRequest = Symbol();
+    const [ports, uploadItems] = await Promise.all([
+      this.serialService.getSerialPorts(),
+      this.projectService.isServerProject ? this.getUploadMenu() : [],
+    ]);
+    if (this.portListRequest !== request) return;
+    let portList0: IMenuItem[] = [...ports];
     if (portList0.length == 0) {
       portList0 = [
         {
@@ -436,27 +482,10 @@ export class HeaderComponent implements OnDestroy {
           { name: 'SERIAL.FULL_BUILD', action: 'set-build-mode', data: true, check: fullBuild },
         ],
       });
-      // Show the available ports and build modes without waiting for board options.
-      this.configList = portList0;
-      try {
-        const esp32config = await this.projectService.updateEsp32ConfigMenu('');
-        if (esp32config?.length) {
-          portList0 = portList0.concat(esp32config);
-        }
-      } catch (error) {
-        console.warn('获取服务端烧录配置菜单失败:', error);
-      }
+      // The menu component changes radio checks in place. Keep cached options pristine.
+      portList0.push(...structuredClone(uploadItems));
     } else {
-      let boardConfig = this.projectService.currentBoardConfig;
-      if (!boardConfig && this.projectService.isServerProject) {
-        try {
-          boardConfig = await this.projectService.getBoardJson();
-          this.projectService.currentBoardConfig = boardConfig;
-        } catch (error) {
-          console.warn('获取当前开发板配置失败:', error);
-        }
-      }
-
+      const boardConfig = this.projectService.currentBoardConfig;
       // 添加ESP32相关配置选项
       if (boardConfig?.['core']?.indexOf('esp32') > -1) {
         let temp = boardConfig['type'].split(':');
@@ -494,11 +523,9 @@ export class HeaderComponent implements OnDestroy {
       }
     }
 
+    if (this.portListRequest !== request) return;
     this.configList = portList0;
-    // 使用 setTimeout 将变更检测推迟到下一个变更检测周期，避免 ExpressionChangedAfterItHasBeenCheckedError
-    setTimeout(() => {
-      this.cd.detectChanges();
-    }, 0);
+    this.cd.detectChanges();
   }
 
   async requestWebSerialPort() {
@@ -726,6 +753,7 @@ export class HeaderComponent implements OnDestroy {
   }
 
   ngOnDestroy() {
+    this.closePortList();
     if (this.serialPortsChangedSubscription) {
       this.serialPortsChangedSubscription.unsubscribe();
     }
@@ -1115,6 +1143,7 @@ export class HeaderComponent implements OnDestroy {
 
     packageJson['projectConfig'][subItem.key] = subItem.data;
     await this.projectService.setPackageJson(packageJson);
+    if (this.projectService.isServerProject) void this.getUploadMenu();
     // 判断是否是STM32，是则更新项目配置
     if (this.projectService.currentBoardConfig?.['core']?.indexOf('stm32') > -1 &&
       this.projectService.currentBoardConfig?.['description']?.indexOf('Series') > -1) {

@@ -142,10 +142,6 @@ export class BlocklyEditorComponent implements OnInit, OnDestroy {
     this.blocklyService.loadAbiJson(jsonData);
     this._projectService.markSavedSnapshot(jsonData);
 
-    this.uiService.updateFooterState({
-      state: 'done',
-      text: this.translate.instant('BLOCKLY_EDITOR.PROJECT_LOAD_SUCCESS'),
-    });
     this.projectReady = true;
     this.projectService.stateSubject.next('loaded');
     this.checkBlocklyOnboarding();

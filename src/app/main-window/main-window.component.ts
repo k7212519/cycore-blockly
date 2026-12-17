@@ -1,4 +1,6 @@
-import { Component, ChangeDetectorRef, ViewChild } from '@angular/core';
+import { Component, ChangeDetectorRef, DestroyRef, inject, ViewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslateService } from '@ngx-translate/core';
 import { FooterComponent } from './components/footer/footer.component';
 import { HeaderComponent } from './components/header/header.component';
 import { CommonModule } from '@angular/common';
@@ -52,6 +54,8 @@ import { NotificationComponent } from '../components/notification/notification.c
   styleUrl: './main-window.component.scss',
 })
 export class MainWindowComponent {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
   @ViewChild('logComponent') logComponent!: LogComponent;
 
   showRbox = false;
@@ -159,18 +163,19 @@ export class MainWindowComponent {
       this.cd.detectChanges();
     });
 
-    this.projectService.stateSubject.subscribe((state) => {
+    this.projectService.stateSubject.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((state) => {
       switch (state) {
         case 'loading':
-          // this.loaded = false;
-          setTimeout(() => {
-            this.message.loading('Project Loading...');
-            // this.loaded = true;
-          }, 20);
+          this.uiService.updateFooterState({
+            state: 'loading',
+            text: this.translate.instant('PROJECT.LOADING'),
+          });
           break;
         case 'loaded':
-          this.message.remove();
-          this.message.success('Project Loaded');
+          this.uiService.updateFooterState({
+            state: 'done',
+            text: this.translate.instant('BLOCKLY_EDITOR.PROJECT_LOAD_SUCCESS'),
+          });
           break;
         case 'saving':
           this.message.loading('Project Saving...');
