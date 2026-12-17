@@ -10,9 +10,9 @@
       <p class="intro">先验证激活码，再重新设置用户名和密码。</p>
 
       <div class="steps" aria-label="找回步骤">
-        <span class="step active">1</span>
+        <span class="step active" [attr.aria-current]="step === 1 ? 'step' : null">1</span>
         <span class="step-line" [class.active]="step === 2"></span>
-        <span class="step" [class.active]="step === 2">2</span>
+        <span class="step" [attr.aria-current]="step === 2 ? 'step' : null" [class.active]="step === 2">2</span>
       </div>
 
       @if (step === 1) {
@@ -30,10 +30,23 @@
           </div>
 
           <div class="form-actions">
-            <button class="primary-button" type="submit" [disabled]="verifying">
-              {{ verifying ? '验证中...' : '验证激活码' }}
+            <button class="primary-button" type="submit" [disabled]="verifying" [attr.aria-busy]="verifying">
+              @if (verifying) {
+                <span class="spinner" aria-hidden="true"></span>
+                验证中…
+              } @else {
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 2.5 20 6v5c0 5-3.3 8.5-8 10.5C7.3 19.5 4 16 4 11V6Z M8.5 11.5l2.5 2.6 4.8-5"/>
+                </svg>
+                验证激活码
+              }
             </button>
-            <button class="secondary-button" type="button" routerLink="/login">返回登录</button>
+            <button class="secondary-button" type="button" routerLink="/login">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 12H4m7-7-7 7 7 7"/>
+              </svg>
+              返回登录
+            </button>
           </div>
         </form>
       } @else {
@@ -75,10 +88,23 @@
           </div>
 
           <div class="form-actions">
-            <button class="primary-button" type="submit" [disabled]="resetting">
-              {{ resetting ? '重置中...' : '重置账号' }}
+            <button class="primary-button" type="submit" [disabled]="resetting" [attr.aria-busy]="resetting">
+              @if (resetting) {
+                <span class="spinner" aria-hidden="true"></span>
+                重置中…
+              } @else {
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="5" y="10" width="14" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3"/>
+                </svg>
+                重置账号
+              }
             </button>
-            <button class="secondary-button" type="button" (click)="back()">返回上一步</button>
+            <button class="secondary-button" type="button" (click)="back()">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 12H4m7-7-7 7 7 7"/>
+              </svg>
+              返回上一步
+            </button>
             <button class="link-button" type="button" routerLink="/login">直接返回登录</button>
           </div>
         </form>

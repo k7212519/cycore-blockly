@@ -1,86 +1,36 @@
+:host {
+  display: block;
+  flex: none;
+}
+
 .act-btn {
-    width: 38px;
-    height: 38px;
-    transition: all 0.3s;
-    position: relative;
-    cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font-size: 23px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  transition: background 150ms, transform 150ms;
 
-    .lloading {
-        cursor: wait;
-    }
+  &:hover { background: var(--toolbar-hover); }
+  &:active { transform: scale(.92); }
+  &:focus-visible { outline: 2px solid var(--toolbar-focus); }
+  &[data-state='done'] { color: var(--toolbar-success); }
+  &[data-state='error'] { color: var(--toolbar-danger); }
+  &[data-state='warn'] { color: var(--toolbar-warning); }
+  &[data-state='doing'] {
+    cursor: progress;
+    app-toolbar-icon { animation: working .85s linear infinite; }
+  }
+}
 
-    .qq {
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        border: 1.2px solid;
+@keyframes working { to { transform: rotate(360deg); } }
 
-        &.no-border {
-            border-color: transparent !important;
-        }
-    }
-
-    .qq2 {
-        // border-color: rgba(255, 0, 0, 0.6) !important;
-        border-color: rgba(255, 255, 255, 0.2);
-        position: absolute;
-    }
-
-    >div {
-        width: 100%;
-        height: 100%;
-
-        i {
-            font-size: 19px;
-        }
-
-        &.lloading {
-            i.fa-spinner-third {
-                font-size: 22px;
-            }
-        }
-
-        // 编译
-        .fa-check {
-            font-size: 11.5px;
-            margin-top: 1.5px;
-            color: inherit;
-        }
-
-        // 运行
-        .fa-play {
-            font-size: 21px;
-            margin-left: 2.5px;
-            margin-top: 0px;
-            color: #30d158;
-        }
-
-        // 调试
-        .fa-rocket {
-            font-size: 13px;
-            margin-top: 1px;
-            margin-left: -2px;
-            color: #f18800;
-        }
-
-        .fa-xmark {
-            color: red;
-            font-size: 14px;
-            margin-left: -1px;
-            margin-top: 1px;
-        }
-
-        .fa-face-smile {
-            font-size: 22px;
-        }
-
-        .fa-face-smile-wink {
-            font-size: 22px;
-        }
-
-        .fa-exclamation {
-            color: #f0b506;
-            font-size: 13px;
-        }
-    }
+@media (prefers-reduced-motion: reduce) {
+  .act-btn[data-state='doing'] app-toolbar-icon { animation: none; }
 }

@@ -1,0 +1,129 @@
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 24px;
+}
+
+.step {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+  background: #e7ebf1;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.step.active {
+  color: #fff;
+  background: var(--brand);
+}
+
+.step-line {
+  width: 42px;
+  height: 2px;
+  background: #d8dee7;
+}
+
+.step-line.active {
+  background: var(--brand);
+}
+
+@media (max-height: 760px), (max-width: 900px) {
+  .steps { margin-bottom: 14px; }
+}
+
+.step[aria-current="step"] {
+  box-shadow: 0 0 0 4px #e8f4ff;
+}
+
+.form-actions {
+  gap: 12px;
+  margin-top: 8px;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: max(46px, var(--control-height));
+    border-radius: 999px;
+  }
+
+  svg {
+    width: 19px;
+    height: 19px;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+  }
+
+  .primary-button {
+    background: linear-gradient(175deg, #118be0, #036ebd 60%, #035ea8);
+    border-color: #046ebc;
+    box-shadow: inset 0 1px 1px #ffffff70, inset 0 -2px 4px #004d9929,
+      0 5px 12px -3px #005aa459;
+    text-shadow: 0 1px 2px #02457855;
+
+    &:hover:not(:disabled) {
+      box-shadow: inset 0 1px 1px #ffffff80, 0 7px 16px -3px #005aa469;
+    }
+
+    &:disabled {
+      opacity: .8;
+    }
+  }
+
+  .secondary-button {
+    background: linear-gradient(#ffffffa8, transparent), #edf5fc;
+    border-color: #cddfee;
+    box-shadow: inset 0 1px white, 0 2px 4px #21476b0f;
+    color: #145b94;
+
+    &:hover {
+      background-color: #dceeff;
+      border-color: #a2c9ed;
+    }
+  }
+
+  .link-button {
+    justify-self: center;
+    min-height: 36px;
+    padding: 0 14px;
+    color: var(--muted);
+
+    &:hover {
+      color: var(--brand);
+      background: #f1f7fd;
+      text-decoration: none;
+    }
+  }
+
+  button:focus-visible {
+    outline: 3px solid #319df6;
+    outline-offset: 3px;
+  }
+
+  button:active:not(:disabled) {
+    transform: none;
+    box-shadow: inset 0 2px 5px #00396830;
+  }
+}
+
+.spinner {
+  width: 17px;
+  height: 17px;
+  border: 2px solid #ffffff66;
+  border-top-color: white;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner { animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+}

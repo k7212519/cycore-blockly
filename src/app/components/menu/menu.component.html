@@ -1,27 +1,42 @@
-<div class="menu-container">
-  <div class="menu-box bborder sscroll" #menuBox
-    [ngStyle]="{ left: position.x + 'px', top: position.y + 'px', 'width': width ? width + 'px' : 'auto', 'max-height': maxHeight ? maxHeight + 'px' : 'none', 'overflow-y': maxHeight ? 'auto' : 'visible' }">
+<div class="menu-container" [class.toolbar-menu]="toolbar" (keydown)="onMenuKeydown($event)">
+  <div class="menu-box bborder sscroll" #menuBox [attr.role]="toolbar ? 'menu' : null"
+    (scroll)="onMenuScroll()"
+    [style.left.px]="position.x" [style.top.px]="position.y" [style.width.px]="width || null"
+    [style.max-height]="toolbar ? 'calc(100dvh - ' + (position.y + 8) + 'px)' : maxHeight ? maxHeight + 'px' : 'none'"
+    [style.overflow-y]="toolbar || maxHeight ? 'auto' : 'visible'">
     @for (item of menuList; track $index) {
     @if (item.sep) {
     <div class="sep"></div>
     } @else {
     @if((item.children && item.children.length > 0)||(!item.children&&showInRouter(item))){
-    <div class="menu-item ccenter" #menuItem (click)="itemClick(item)" (mouseenter)="showSubMenu($event, $index)"
-      (mouseleave)="hideSubMenu($event, $index)"
-      [attr.role]="item.checkable ? 'menuitemcheckbox' : null"
+    <div class="menu-item ccenter" #menuItem (click)="itemClick(item, $index)"
+      [attr.data-menu-index]="$index"
+      [attr.role]="item.checkable ? 'menuitemcheckbox' : toolbar ? 'menuitem' : null"
       [attr.aria-checked]="item.checkable ? !!item.check : null"
-      [attr.aria-disabled]="item.checkable ? !!item.disabled : null"
-      [attr.tabindex]="item.checkable ? 0 : null"
+      [attr.aria-disabled]="item.checkable || toolbar ? !!item.disabled : null"
+      [attr.tabindex]="toolbar ? (item.disabled ? -1 : 0) : item.checkable ? 0 : null"
+      [attr.aria-haspopup]="toolbar && item.children ? 'menu' : null"
+      [attr.aria-expanded]="toolbar && item.children ? activeSubmenuIndex === $index : null"
+      [class.sign-out]="item.action === 'user-logout'"
       [attr.title]="item.title || null"
-      (keydown)="onItemKeydown($event, item)"
-      [ngClass]="{'highlight': isHighlight(item.text), 'disabled': item.disabled, 'active': activeSubmenuIndex == $index, 'current': item.current}">
+      (keydown)="onItemKeydown($event, item, $index)"
+      [class.highlight]="keywords.length && isHighlight(item.text)" [class.disabled]="item.disabled"
+      [class.active]="activeSubmenuIndex === $index" [class.current]="item.current">
       @if(item.checkable){
       <div class="icon ccenter"><input class="menu-checkbox" type="checkbox" [checked]="!!item.check" [disabled]="item.disabled" tabindex="-1" aria-hidden="true"></div>
+      } @else if(toolbar) {
+      <div class="icon ccenter">
+        <app-toolbar-icon [name]="toolbarSymbol(item)" [fallback]="item.icon" />
+      </div>
       } @else if(item.icon){
       <div class="icon ccenter"><i class="{{ item.icon }}"></i></div>
       }
       <div class="name ellipsis">{{ item.name | translate }}</div>
+      @if (toolbar && item.text && !item.children && (item.text.includes('Ctrl') || item.action === 'compile')) {
+      <kbd>{{ formatShortcutForDisplay(item.text) }}</kbd>
+      } @else if (!toolbar || item.text) {
       <div class="text ellipsis">{{ formatShortcutForDisplay(item.text) }}</div>
+      }
       @if(item.actions && item.actions.length > 0){
       <div class="item-actions" (click)="$event.stopPropagation()">
         @for(act of item.actions; track act.action){
@@ -31,7 +46,11 @@
       }
       @if(item.children){
       <div class="arrow">
+        @if (toolbar) {
+        <app-toolbar-icon name="down" [class.left]="submenuDirection === 'left' || (activeSubmenuIndex === $index && submenuOpensLeft)" />
+        } @else {
         <i class="fa-light" [ngClass]="submenuDirection === 'left' || (activeSubmenuIndex === $index && submenuOpensLeft) ? 'fa-chevron-left' : 'fa-chevron-right'"></i>
+        }
       </div>
       }
     </div>
@@ -41,17 +60,25 @@
   </div>
   <!-- 子菜单放在主菜单外部 -->
   @if(activeSubmenuIndex !== null && menuList[activeSubmenuIndex]?.children) {
-  <div class="submenu-box menu-box bborder" #submenuBox [ngClass]="{'show': activeSubmenuIndex !== null}" [ngStyle]="{
-      'left': submenuPosition.left, 
-      'top': submenuPosition.top,
-      'max-height': submenuMaxHeight,
-      'overflow-y': submenuOverflow
-    }" (mouseenter)="keepSubMenuOpen(activeSubmenuIndex)" (mouseleave)="hideSubMenu($event, activeSubmenuIndex)">
+  <div class="submenu-box menu-box bborder show" #submenuBox [attr.role]="toolbar ? 'menu' : null"
+    [style.left]="submenuPosition.left" [style.top]="submenuPosition.top"
+    [style.max-height]="submenuMaxHeight" [style.overflow-y]="submenuOverflow"
+    (mouseenter)="keepSubMenuOpen(activeSubmenuIndex)" (mouseleave)="hideSubMenu(activeSubmenuIndex)">
     @for (subItem of menuList[activeSubmenuIndex].children; track $index) {
-    <div class="menu-item ccenter" (click)="subItemClick($event,subItem)">
+    <div class="menu-item ccenter" [attr.tabindex]="toolbar ? 0 : null"
+      [attr.role]="toolbar ? (menuList[activeSubmenuIndex].selectable === false ? 'menuitem' : 'menuitemradio') : null"
+      [attr.aria-checked]="toolbar && menuList[activeSubmenuIndex].selectable !== false ? !!subItem.check : null"
+      (keydown.enter)="subItemClick($event,subItem)" (keydown.space)="subItemClick($event,subItem)"
+      (click)="subItemClick($event,subItem)">
+      @if(toolbar && subItem.action === 'browser-open') {
+      <div class="icon ccenter"><app-toolbar-icon name="browser-open" /></div>
+      }
       <div class="name ellipsis">{{ subItem.name | translate }}</div>
       @if(subItem.check){
-      <div class="check"><i class="fa-light fa-circle-check"></i></div>
+      <div class="check">
+        @if (toolbar) { <app-toolbar-icon name="done" /> }
+        @else { <i class="fa-light fa-circle-check"></i> }
+      </div>
       }
     </div>
     }

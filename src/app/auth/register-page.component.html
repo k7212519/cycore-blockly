@@ -10,56 +10,61 @@
       <p class="intro">使用有效的 16 位激活码开通云端项目空间。</p>
 
       <form [formGroup]="form" (ngSubmit)="submit()">
+        @let usernameInvalid = form.controls.username.invalid && form.controls.username.touched;
         <div class="field">
           <label for="username">用户名</label>
-          <input id="username" formControlName="username" autocomplete="username"
-            placeholder="3 到 50 个字符" (blur)="checkUsername()"
-            [class.invalid]="form.controls.username.invalid && form.controls.username.touched" />
-          <div class="field-error">
+          <span id="username-hint" aria-live="polite" [class.invalid]="usernameInvalid">
             @if (form.controls.username.hasError('unavailable')) {
-              用户名已存在
-            } @else if (form.controls.username.invalid && form.controls.username.touched) {
-              请输入 3 到 50 个字符的用户名
+              用户名已存在，请更换
+            } @else {
+              {{ usernameInvalid ? '请输入 3 到 50 个字符' : '3–50 个字符' }}
             }
-          </div>
+          </span>
+          <input id="username" formControlName="username" autocomplete="username"
+            placeholder="请输入用户名" (blur)="checkUsername()"
+            aria-describedby="username-hint" [attr.aria-invalid]="usernameInvalid" />
         </div>
 
+        @let passwordInvalid = form.controls.password.invalid && form.controls.password.touched;
         <div class="field">
           <label for="password">密码</label>
+          <span id="password-hint" aria-live="polite" [class.invalid]="passwordInvalid">
+            {{ passwordInvalid ? '请输入 3 到 50 个字符' : '3–50 个字符' }}
+          </span>
           <input id="password" type="password" formControlName="password"
-            autocomplete="new-password" placeholder="请输入密码"
-            [class.invalid]="form.controls.password.invalid && form.controls.password.touched" />
-          <div class="field-error">
-            @if (form.controls.password.invalid && form.controls.password.touched) {
-              密码长度应为 3 到 50 个字符
-            }
-          </div>
+            autocomplete="new-password" placeholder="请设置登录密码"
+            aria-describedby="password-hint" [attr.aria-invalid]="passwordInvalid" />
         </div>
 
+        @let confirmInvalid = form.controls.confirmPassword.touched &&
+          (form.controls.confirmPassword.invalid || form.hasError('passwordMismatch'));
         <div class="field">
           <label for="confirmPassword">确认密码</label>
-          <input id="confirmPassword" type="password" formControlName="confirmPassword"
-            autocomplete="new-password" placeholder="再次输入密码"
-            [class.invalid]="form.hasError('passwordMismatch') && form.controls.confirmPassword.touched" />
-          <div class="field-error">
-            @if (form.hasError('passwordMismatch') && form.controls.confirmPassword.touched) {
-              两次输入的密码不一致
+          <span id="confirm-hint" aria-live="polite" [class.invalid]="confirmInvalid">
+            @if (confirmInvalid) {
+              {{ form.controls.confirmPassword.invalid ? '请再次输入密码' : '两次输入的密码不一致' }}
+            } @else {
+              与上方密码一致
             }
-          </div>
+          </span>
+          <input id="confirmPassword" type="password" formControlName="confirmPassword"
+            autocomplete="new-password" placeholder="请再次输入登录密码"
+            aria-describedby="confirm-hint" [attr.aria-invalid]="confirmInvalid" />
         </div>
 
+        @let codeInvalid = form.controls.activationCode.invalid && form.controls.activationCode.touched;
         <div class="field">
           <label for="activationCode">激活码</label>
-          <input id="activationCode" formControlName="activationCode" inputmode="numeric"
-            maxlength="16" placeholder="16 位数字" (blur)="validateCode()"
-            [class.invalid]="form.controls.activationCode.invalid && form.controls.activationCode.touched" />
-          <div class="field-error">
+          <span id="code-hint" aria-live="polite" [class.invalid]="codeInvalid">
             @if (form.controls.activationCode.hasError('invalidCode')) {
               激活码无效或已过期
-            } @else if (form.controls.activationCode.invalid && form.controls.activationCode.touched) {
-              激活码必须为 16 位数字
+            } @else {
+              {{ codeInvalid ? '请输入 16 位数字' : '16 位数字' }}
             }
-          </div>
+          </span>
+          <input id="activationCode" formControlName="activationCode" inputmode="numeric"
+            maxlength="16" placeholder="请输入 16 位数字激活码" (blur)="validateCode()"
+            aria-describedby="code-hint" [attr.aria-invalid]="codeInvalid" />
         </div>
 
         <div class="form-actions">

@@ -17,7 +17,7 @@ function matchingPasswords(control: AbstractControl): ValidationErrors | null {
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
   templateUrl: './recover-page.component.html',
-  styleUrl: './auth-page.scss',
+  styleUrls: ['./auth-page.scss', './recover-page.component.scss'],
 })
 export class RecoverPageComponent {
   private readonly fb = inject(FormBuilder);

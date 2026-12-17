@@ -350,23 +350,27 @@ export class ProjectService {
   }
 
   // 保存项目
-  save(path = this.currentProjectPath) {
-    return new Promise<{ success: boolean; error?: string; path?: string }>((resolve) => {
-      this.stateSubject.next('saving');
-      this.actionService.dispatch('project-save', { path }, async result => {
-        if (result.success) {
-          this.currentPackageData = await this.getPackageJson();
-          this.stateSubject.next('saved');
-          resolve({ success: true, path });
-        } else {
-          console.warn('项目保存失败:', result.error);
-          this.stateSubject.next('error');
-          resolve({ success: false, error: result.error, path });
-        }
+  async save(path = this.currentProjectPath): Promise<{ success: boolean; error?: string; path?: string }> {
+    const projectId = this.currentProjectId;
+    this.stateSubject.next('saving');
+    try {
+      await new Promise<void>((resolve, reject) => {
+        this.actionService.dispatch('project-save', { path }, result => {
+          if (result.success) resolve();
+          else reject(new Error(result.error || '项目保存失败'));
+        }, 30000);
       });
-    });
+      const packageData = await this.getPackageJson(projectId);
+      this.ensureProjectContext(projectId, '保存项目');
+      this.currentPackageData = packageData;
+      this.stateSubject.next('saved');
+      return { success: true, path };
+    } catch (cause) {
+      const error = cause instanceof Error ? cause.message : '项目保存失败';
+      if (this.currentProjectId === projectId) this.stateSubject.next('error');
+      return { success: false, error, path };
+    }
   }
-
 
   async close(navigate = true) {
     this.openingProject = undefined;
@@ -421,8 +425,7 @@ export class ProjectService {
 
     return new Promise((resolve) => {
       this.actionService.dispatch('project-check-unsaved', {}, (result) => {
-        console.log(result);
-        resolve(result.data.hasUnsavedChanges);
+        resolve(result.data?.hasUnsavedChanges ?? true);
       });
     });
   }

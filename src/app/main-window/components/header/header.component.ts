@@ -7,6 +7,7 @@ import { ProjectService } from '../../../services/project.service';
 import { UiService } from '../../../services/ui.service';
 import { BuilderService } from '../../../services/builder.service';
 import { UploaderService } from '../../../services/uploader.service';
+import { ToolbarIconComponent } from '../../../components/menu/toolbar-icon.component';
 import { MenuComponent } from '../../../components/menu/menu.component';
 import { PortItem, SerialService } from '../../../services/serial.service';
 import { ActBtnComponent } from '../act-btn/act-btn.component';
@@ -37,6 +38,7 @@ import { ProjectImportDialogComponent } from '../../../components/project-import
     CommonModule,
     NzToolTipModule,
     MenuComponent,
+    ToolbarIconComponent,
     ActBtnComponent,
     TranslateModule
   ],
@@ -55,11 +57,9 @@ export class HeaderComponent implements OnDestroy {
   headerMenu = HEADER_MENU;
   headerApps = APP_LIST;
 
-  get projectShortcutBtns(): IMenuItem[] {
-    return ['project-list', 'project-new']
-      .map(action => this.headerMenu.find(item => item.action === action))
-      .filter((item): item is IMenuItem => Boolean(item));
-  }
+  readonly projectShortcutBtns = ['project-list', 'project-new']
+    .map(action => this.headerMenu.find(item => item.action === action))
+    .filter((item): item is IMenuItem => Boolean(item));
 
   private serialPortsChangedSubscription?: Subscription;
   private routeEventsSubscription?: Subscription;
@@ -115,8 +115,10 @@ export class HeaderComponent implements OnDestroy {
     return this.configService.isDevMode;
   }
 
+  showThemeHint = false;
+
   get themeToggleIcon(): string {
-    return this.themeService.isLight ? 'fa-light fa-moon' : 'fa-light fa-sun-bright';
+    return this.themeService.isLight ? 'sun' : 'moon';
   }
 
   get themeToggleTitle(): string {
@@ -179,6 +181,7 @@ export class HeaderComponent implements OnDestroy {
   ) { }
 
   async toggleTheme(): Promise<void> {
+    this.showThemeHint = false;
     const nextTheme = this.themeService.isLight ? 'dark' : 'light';
     await this.themeService.confirm(nextTheme);
   }
@@ -259,7 +262,7 @@ export class HeaderComponent implements OnDestroy {
     this.scheduleProjectTitleLayout();
 
     this.projectService.stateSubject.subscribe((state) => {
-      if (state == 'loaded' || state == 'saved') {
+      if (state == 'loaded' || state == 'saved' || (state === 'error' && this.isLoaded())) {
         // 将headerMenu中有disabled的按钮置为可用
         this.headerMenu.forEach((menu) => {
           if (menu.disabled) {
@@ -343,14 +346,19 @@ export class HeaderComponent implements OnDestroy {
     }
   }
 
+  readonly menuWidth = 266;
+  readonly portMenuWidth = 288;
+  readonly toolsMenuWidth = 224;
   showMenu = false;
   headerMenuPosition = { x: 12, y: 64 };
 
   openMenu(event?: MouseEvent) {
     if (event) {
-      this.headerMenuPosition = this.calculateDropdownPosition(event, 250, 360);
+      this.headerMenuPosition = this.calculateDropdownPosition(event, this.menuWidth);
     }
     this.showMenu = !this.showMenu;
+    // Render the dropdown during the click, ahead of the coalesced app-wide check.
+    this.cd.detectChanges();
   }
 
   closeMenu() {
@@ -361,6 +369,10 @@ export class HeaderComponent implements OnDestroy {
   configList: PortItem[] = []
   boardKeywords = []; // 这个用来高亮显示正确开发板，如['arduino uno']，则端口菜单中如有包含'arduino uno'的串口则高亮显示
   openPortList(event?: MouseEvent) {
+    if (this.showPortList && (event?.currentTarget as HTMLElement)?.matches('.serial-selector')) {
+      this.closePortList();
+      return;
+    }
     if (event) {
       this.calculatePortListPosition(event);
     } else {
@@ -368,7 +380,7 @@ export class HeaderComponent implements OnDestroy {
       const uploadBtn = document.querySelector('[data-action="upload"]') as HTMLElement;
       if (uploadBtn) {
         const rect = uploadBtn.getBoundingClientRect();
-        this.portListPosition = this.clampDropdownPosition(rect.left + 2, rect.bottom + 2, 260, 400);
+        this.portListPosition = this.clampDropdownPosition(rect.left, rect.bottom + 7, this.portMenuWidth);
       } else {
         // 备用位置
         this.portListPosition = this.getHeaderFallbackPosition();
@@ -402,7 +414,7 @@ export class HeaderComponent implements OnDestroy {
     if (portList0.length == 0) {
       portList0 = [
         {
-          name: 'Device not found',
+          name: 'SERIAL.NO_DEVICE',
           text: '',
           type: 'serial',
           icon: 'fa-light fa-triangle-exclamation',
@@ -424,6 +436,8 @@ export class HeaderComponent implements OnDestroy {
           { name: 'SERIAL.FULL_BUILD', action: 'set-build-mode', data: true, check: fullBuild },
         ],
       });
+      // Show the available ports and build modes without waiting for board options.
+      this.configList = portList0;
       try {
         const esp32config = await this.projectService.updateEsp32ConfigMenu('');
         if (esp32config?.length) {
@@ -544,7 +558,7 @@ export class HeaderComponent implements OnDestroy {
         this.openImportProjectDialog();
         break;
       case 'project-save':
-        this.projectService.save();
+        await this.saveProject();
         break;
       case 'blockly-svg-export':
         this.actionService.dispatch(
@@ -758,10 +772,9 @@ export class HeaderComponent implements OnDestroy {
     const nextCollapseHeaderTools = headerWidth < this.collapseHeaderToolsWidth;
     const center = headerWidth / 2;
     const leftBoundary = this.getLeftControlsBoundary(header, headerRect.left);
-    // Mirror the menu inset on the right without following the hover expansion.
+    // Align the code editor sidebar to the project shortcuts.
     const actions = header.querySelector<HTMLElement>('.project-actions');
-    if (actions?.offsetWidth && !actions.querySelector('.project-action:is(:hover, :focus-visible)') &&
-        !actions.getAnimations({ subtree: true }).length) {
+    if (actions?.offsetWidth) {
       const menu = header.querySelector<HTMLElement>('.menu-pill');
       this.uiService.professionalSiderWidth.set(actions.offsetLeft + actions.offsetWidth + (menu?.offsetLeft ?? 0));
     }
@@ -814,7 +827,7 @@ export class HeaderComponent implements OnDestroy {
   }
 
   openHeaderToolsMenu(event: MouseEvent): void {
-    this.headerToolsMenuPosition = this.calculateDropdownPosition(event, 220, 260);
+    this.headerToolsMenuPosition = this.calculateDropdownPosition(event, this.toolsMenuWidth, true);
     this.showHeaderToolsMenu = !this.showHeaderToolsMenu;
   }
 
@@ -926,6 +939,8 @@ export class HeaderComponent implements OnDestroy {
         const shortcutKey = this.getShortcutFromEvent(event);
         const menuItem = this.shortcutMap.get(shortcutKey);
 
+        // Monaco 已处理当前文件的保存快捷键，避免同时触发项目保存。
+        if (menuItem?.action === 'project-save' && event.defaultPrevented) return;
         if (menuItem && this.showInRouter(menuItem)) {
           event.preventDefault(); // 阻止默认行为
           console.log('快捷键触发:', menuItem.name, shortcutKey);
@@ -970,6 +985,14 @@ export class HeaderComponent implements OnDestroy {
     }
   }
 
+  private async saveProject(): Promise<boolean> {
+    const result = await this.projectService.save();
+    if (!result.success) {
+      this.message.error(result.error || this.translate.instant('PROJECT_SETTING_DIALOG.ERROR_SAVE_FAILED'));
+    }
+    return result.success;
+  }
+
   async checkUnsavedChanges(action: 'close' | 'open' | 'new'): Promise<boolean> {
     // 检查项目是否有未保存的更改
     if (!await this.projectService.hasUnsavedChanges()) {
@@ -1009,9 +1032,7 @@ export class HeaderComponent implements OnDestroy {
         }
         switch (result.result) {
           case 'save':
-            // 保存项目并继续
-            await this.projectService.save();
-            resolve(true);
+            resolve(await this.saveProject() && !await this.projectService.hasUnsavedChanges());
             break;
           case 'continue':
             // 不保存，但继续操作
@@ -1123,37 +1144,23 @@ export class HeaderComponent implements OnDestroy {
 
   portListPosition = { x: 40, y: 64 };
   calculatePortListPosition(event: MouseEvent) {
-    this.portListPosition = this.calculateDropdownPosition(event, 260, 400);
+    this.portListPosition = this.calculateDropdownPosition(event, this.portMenuWidth);
   }
 
-  private calculateDropdownPosition(event: MouseEvent, width: number, estimatedHeight: number) {
+  private calculateDropdownPosition(event: MouseEvent, width: number, alignRight = false) {
     const target = (event.currentTarget || event.target) as HTMLElement;
     const rect = target.getBoundingClientRect();
-    return this.clampDropdownPosition(rect.left + 2, rect.bottom + 2, width, estimatedHeight);
+    return this.clampDropdownPosition(alignRight ? rect.right - width : rect.left, rect.bottom + 7, width);
   }
 
-  private clampDropdownPosition(x: number, y: number, width: number, estimatedHeight: number) {
-    const windowWidth = window.innerWidth;
-    const windowHeight = window.innerHeight;
-
-    if (x + width > windowWidth) {
-      x = windowWidth - width - 3;
-    }
-
-    if (y + estimatedHeight > windowHeight) {
-      y = windowHeight - estimatedHeight - 3;
-    }
-
-    return {
-      x: Math.max(3, x),
-      y: Math.max(3, y)
-    };
+  private clampDropdownPosition(x: number, y: number, width: number) {
+    return { x: Math.max(8, Math.min(x, window.innerWidth - width - 8)), y };
   }
 
   private getHeaderFallbackPosition() {
     const headerBox = document.querySelector('.header-box') as HTMLElement | null;
     const headerBottom = headerBox?.getBoundingClientRect().bottom ?? 62;
-    return this.clampDropdownPosition(40, headerBottom + 2, 260, 400);
+    return this.clampDropdownPosition(12, headerBottom, this.portMenuWidth);
   }
 
   async openBoardSelectorDialog() {

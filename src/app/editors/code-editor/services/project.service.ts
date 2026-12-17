@@ -38,9 +38,7 @@ export class _ProjectService {
     }
     
     this.initialized = true;
-    this.actionService.listen('saveProject', data => {
-      return this.save(data.payload.path);
-    }, 'code-editor-save-project');
+    this.actionService.listen('project-save', () => this.saveAllDirty(), 'code-editor-save-project');
     this.actionService.listen('project-check-unsaved', (action) => {
       let result = this.hasUnsavedChanges();
       return { hasUnsavedChanges: result };
@@ -81,24 +79,22 @@ export class _ProjectService {
     this.codeEditorComponent = null;
   }
 
-  async save(_path: string) {
-    try {
-      await this.saveAllDirty();
-      return { success: true };
-    } catch (error) {
-      const text = error instanceof Error ? error.message : '保存失败';
-      this.noticeService.update({ title: '保存失败', text, state: 'error', setTimeout: 10000 });
-      return { success: false, text };
-    }
-  }
-
   private async saveAllDirty(): Promise<void> {
-    if (!this.codeEditorComponent?.openedFiles) {
-      return;
-    }
-    const tasks = this.codeEditorComponent.openedFiles
-      .map((file: OpenedFile, index: number) => file.isDirty ? this.codeEditorComponent!.saveFile(index) : Promise.resolve());
-    await Promise.all(tasks);
+    const editor = this.codeEditorComponent;
+    if (!editor) throw new Error('代码编辑器尚未就绪');
+
+    const dirty = editor.openedFiles
+      .map((file, index) => ({ file, index }))
+      .filter(({ file }) => file.isDirty);
+    const results = await Promise.allSettled(dirty.map(({ index }) => editor.saveFile(index)));
+    const errors = results.flatMap((result, i) => {
+      if (result.status === 'fulfilled') return [];
+      const message = result.reason instanceof Error ? result.reason.message : '保存失败';
+      return [`${dirty[i].file.path}: ${message}`];
+    });
+    // ActionService 通过异常传递失败，普通返回值会被视为成功。
+    if (errors.length) throw new Error(errors.join('；'));
+    if (this.hasUnsavedChanges()) throw new Error('保存期间文件已修改，请再次保存');
   }
 
   async compileServerProject(agentProjectId?: string) {
