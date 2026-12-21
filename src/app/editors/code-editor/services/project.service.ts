@@ -18,6 +18,7 @@ interface CodeEditorComponent {
 })
 export class _ProjectService {
 
+  private controller?: AbortController;
   private codeEditorComponent: CodeEditorComponent | null = null;
   private initialized = false; // 防止重复初始化
 
@@ -49,6 +50,7 @@ export class _ProjectService {
       }
       return this.compileServerProject();
     }, 'code-editor-compile-begin');
+    this.actionService.listen('compile-cancel', () => this.controller?.abort(), 'code-editor-compile-cancel');
     this.actionService.listen('upload-begin', async () => {
       if (!this.projectService.isServerProject) {
         return { success: false, result: { state: 'error', text: '代码编辑器本地上传暂未接入' } };
@@ -63,6 +65,8 @@ export class _ProjectService {
   destroy() {
     this.actionService.unlisten('code-editor-save-project');
     this.actionService.unlisten('code-editor-check-unsaved');
+    this.controller?.abort();
+    this.actionService.unlisten('code-editor-compile-cancel');
     this.actionService.unlisten('code-editor-compile-begin');
     this.actionService.unlisten('code-editor-upload-begin');
     this.actionService.unlisten('code-editor-upload-cancel');
@@ -107,21 +111,7 @@ export class _ProjectService {
       return { success: false, result: { state: 'warn', text: msg + '，请稍后' } };
     }
 
-    let progress = 0;
-    const progressInterval = setInterval(() => {
-      if (progress < 95) {
-        progress += Math.floor(Math.random() * 5) + 3;
-        if (progress > 95) progress = 95;
-        this.noticeService.update({
-          title: '编译中',
-          text: `服务端正在编译项目... ${progress}%`,
-          state: 'doing',
-          progress: progress,
-          setTimeout: 0
-        });
-      }
-    }, 2000);
-
+    this.controller = new AbortController();
     try {
       if (agentProjectId) {
         if (agentProjectId !== this.projectService.currentProjectId || this.hasUnsavedChanges()) {
@@ -130,16 +120,8 @@ export class _ProjectService {
       } else {
         await this.saveAllDirty();
       }
-      this.noticeService.update({
-        title: '编译中',
-        text: '服务端正在编译项目',
-        state: 'doing',
-        progress: 0,
-        setTimeout: 0
-      });
-      const result = await this.projectService.compileServerProject(undefined, agentProjectId);
-      clearInterval(progressInterval);
-      
+      if (this.controller.signal.aborted) throw Object.assign(new Error('编译已取消'), { state: 'warn' });
+      const result = await this.projectService.compileServerProject(undefined, agentProjectId, this.controller);
       this.logService.update({
         detail: [result.fullStdOut, result.fullStdErr].filter(Boolean).join('\n'),
         state: result.success ? 'done' : 'error'
@@ -149,17 +131,19 @@ export class _ProjectService {
         title: result.success ? '编译成功' : '编译失败',
         text: result.text,
         state: result.success ? 'done' : 'error',
-        progress: result.success ? 100 : progress,
+        progress: result.success ? 100 : undefined,
         detail: result.fullStdErr || result.fullStdOut || result.text,
         setTimeout: result.success ? 3000 : 600000
       });
       return { success: result.success, result: { state: result.success ? 'done' : 'error', text: result.text, fullStdErr: result.fullStdErr, autoImportedLibraries: result.autoImportedLibraries, manualLibraryPaths: result.manualLibraryPaths } };
     } catch (error: any) {
-      clearInterval(progressInterval);
       const text = error?.message || '服务端编译失败';
       this.workflowService.finishBuild(false, text);
-      this.noticeService.update({ title: '编译失败', text, detail: text, state: 'error', setTimeout: 600000 });
-      return { success: false, result: { state: 'error', text } };
+      const state = error?.state === 'warn' ? 'warn' : 'error';
+      this.noticeService.update({ title: state === 'warn' ? '编译已取消' : '编译失败', text, detail: text, state, setTimeout: state === 'warn' ? 5000 : 600000 });
+      return { success: false, result: { state, text } };
+    } finally {
+      this.controller = undefined;
     }
   }
 

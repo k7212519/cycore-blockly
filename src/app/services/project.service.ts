@@ -19,6 +19,7 @@ import { PlatformService } from './platform.service';
 import { NewProjectData } from '../pages/project-new/project-new.component';
 import { WorkflowService } from './workflow.service';
 import { TranslateService } from '@ngx-translate/core';
+import { BuildProgressService } from './build-progress.service';
 import { NoticeService } from './notice.service';
 import { API, getApiBaseUrl } from '../configs/api.config';
 
@@ -94,6 +95,7 @@ export interface VideoCapacity {
   partitionChanged: boolean; requiresUsb: boolean; fileSystemMayBeLost: boolean;
 }
 export interface ServerCompileResult {
+  cancelled?: boolean;
   videoCapacity?: VideoCapacity;
   success: boolean;
   text: string;
@@ -272,6 +274,7 @@ export class ProjectService {
     private workflowService: WorkflowService,
     private translate: TranslateService,
     private noticeService: NoticeService,
+    private buildProgress: BuildProgressService,
     private http: HttpClient
   ) {
   }
@@ -998,11 +1001,15 @@ export class ProjectService {
     return projectInfo;
   }
 
-  async compileServerProject(code?: string, projectId = this.currentProjectId): Promise<ServerCompileResult> {
+  async compileServerProject(code?: string, projectId = this.currentProjectId, controller = new AbortController()): Promise<ServerCompileResult> {
     const body = this.fullBuildProjects.has(projectId) ? { code, fullBuild: true } : { code };
-    const result = await this.unwrap<ServerCompileResult>(
-      this.http.post<ApiResult<ServerCompileResult>>(`${API.serverProjects}/${encodeURIComponent(projectId)}/compile`, body)
-    );
+    let result: ServerCompileResult;
+    try {
+      result = await this.buildProgress.compile(projectId, body, controller);
+    } catch (error) {
+      throw new Error(this.requestErrorMessage(error));
+    }
+    if (result.cancelled) throw Object.assign(new Error('编译已取消'), { state: 'warn' });
     if (result?.autoImportedLibraries?.length) {
       try {
         const libraries = await this.getServerProjectLibraries(projectId, true);
@@ -1015,7 +1022,7 @@ export class ProjectService {
         console.warn('自动补库后刷新项目库列表失败:', error);
       }
     }
-    this.lastServerCompileResult = result;
+    if (projectId === this.currentProjectId) this.lastServerCompileResult = result;
     return result;
   }
 
