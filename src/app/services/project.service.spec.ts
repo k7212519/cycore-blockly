@@ -1,4 +1,4 @@
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { ProjectService } from './project.service';
 
 describe('ProjectService macro mutations', () => {
@@ -118,25 +118,25 @@ describe('ProjectService editor initialization', () => {
 
 describe('ProjectService build mode', () => {
   it('requests a clean build only for the selected project without invalidating uploads', async () => {
-    const compile = jasmine.createSpy('compile').and.resolveTo({ success: true });
+    const post = jasmine.createSpy('post').and.returnValue(of({ code: 200, data: { success: true } }));
     const service: ProjectService = Object.assign(Object.create(ProjectService.prototype), {
       currentProjectIdSubject: new BehaviorSubject('a'),
       fullBuildProjects: new Set<string>(),
-      buildProgress: { compile },
+      http: { post },
     });
     expect(service.fullBuild).toBeFalse();
     const last = await service.compileServerProject('setup');
-    expect(compile.calls.mostRecent().args[1]).toEqual({ code: 'setup' });
+    expect(post.calls.mostRecent().args[1]).toEqual({ code: 'setup' });
     service.fullBuild = true;
     expect(service.lastServerCompileResult).toBe(last);
     await service.compileServerProject('setup');
-    expect(compile.calls.mostRecent().args[1]).toEqual({ code: 'setup', fullBuild: true });
+    expect(post.calls.mostRecent().args[1]).toEqual({ code: 'setup', fullBuild: true });
     await service.compileServerProject(undefined, 'b');
-    expect(compile.calls.mostRecent().args[1].fullBuild).toBeUndefined();
+    expect(post.calls.mostRecent().args[1].fullBuild).toBeUndefined();
     await service.compileServerProject();
-    expect(compile.calls.mostRecent().args[1].fullBuild).toBeTrue();
+    expect(post.calls.mostRecent().args[1].fullBuild).toBeTrue();
     service.fullBuild = false;
     await service.compileServerProject();
-    expect(compile.calls.mostRecent().args[1].fullBuild).toBeUndefined();
+    expect(post.calls.mostRecent().args[1].fullBuild).toBeUndefined();
   });
 });

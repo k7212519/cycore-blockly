@@ -92,10 +92,6 @@ export class NotificationComponent {
       cancelAnimationFrame(this.animationFrameId);
     }
 
-    if (targetValue === 0) {
-      this.progressValue = this.targetProgress = 0;
-      return;
-    }
     const startValue = this.progressValue;
     const startTime = performance.now();
     const endValue = targetValue;

@@ -20,7 +20,7 @@ export class _BuilderService {
   buildInProgress = false;
 
   private initialized = false;
-  private controller?: AbortController;
+  private progressTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private message: NzMessageService,
@@ -58,7 +58,7 @@ export class _BuilderService {
     this.actionService.unlisten('builder-compile-reset');
     this.actionService.unlisten('builder-preprocess-stop');
     this.actionService.unlisten('builder-preprocess-trigger');
-    this.cancel();
+    this.clearProgressTimer();
     this.initialized = false;
   }
 
@@ -93,13 +93,13 @@ export class _BuilderService {
     this.cancelled = false;
     this.passed = false;
     this.buildInProgress = true;
-    this.controller = new AbortController();
 
     try {
       await this.blocklyProjectService.saveCurrentProject(false);
       if (this.cancelled) {
         throw { state: 'warn', text: '编译已取消' };
       }
+      this.startProgress();
       const code = arduinoGenerator.workspaceToCode(this.blocklyService.workspace);
       const invalidVideo = code.match(/^\s*#error CYCORE_VIDEO_INVALID (.+)$/m);
       if (invalidVideo) {
@@ -108,7 +108,10 @@ export class _BuilderService {
         throw new Error('视频尚未准备好：' + detail);
       }
       this.lastCode = code;
-      const result = await this.projectService.compileServerProject(code, undefined, this.controller);
+      const result = await this.projectService.compileServerProject(code);
+      if (this.cancelled) {
+        throw { state: 'warn', text: '编译已取消' };
+      }
       this.logService.update({
         detail: [result.fullStdOut, result.fullStdErr].filter(Boolean).join('\n'),
         state: result.success ? 'done' : 'error',
@@ -134,15 +137,14 @@ export class _BuilderService {
       this.currentProjectPath = this.projectService.currentProjectPath;
       return { state: 'done', text: result.text };
     } catch (error: any) {
-      const state = error?.state || 'error';
+      const state = error?.state || (this.cancelled ? 'warn' : 'error');
       const text = error?.text || error?.message || (this.cancelled ? '编译已取消' : '服务端编译失败');
       if (this.workflowService.currentState === ProcessState.BUILDING) {
         this.workflowService.finishBuild(false, text);
       }
-      this.noticeService.update({ title: state === 'warn' ? '编译已取消' : '编译失败', text, state, setTimeout: 5000 });
       return Promise.reject({ state, text });
     } finally {
-      this.controller = undefined;
+      this.clearProgressTimer();
       this.buildInProgress = false;
     }
   }
@@ -152,6 +154,41 @@ export class _BuilderService {
     if (this.cancelled) return;
     this.cancelled = true;
     this.passed = false;
-    this.controller?.abort();
+    this.clearProgressTimer();
+    this.workflowService.cancelCurrent('编译已取消');
+    this.noticeService.update({
+      title: '编译已取消',
+      text: '编译已取消',
+      state: 'warn',
+      setTimeout: 5000,
+    });
+  }
+
+  private startProgress(): void {
+    let progress = 0;
+    this.noticeService.update({
+      title: '编译中',
+      text: '服务端正在编译项目',
+      state: 'doing',
+      progress,
+      setTimeout: 0,
+      stop: () => this.cancel(),
+    });
+    this.progressTimer = setInterval(() => {
+      progress = Math.min(95, progress + Math.floor(Math.random() * 5) + 3);
+      this.noticeService.update({
+        title: '编译中',
+        text: `服务端正在编译项目... ${progress}%`,
+        state: 'doing',
+        progress,
+        setTimeout: 0,
+        stop: () => this.cancel(),
+      });
+    }, 2000);
+  }
+
+  private clearProgressTimer(): void {
+    if (this.progressTimer) clearInterval(this.progressTimer);
+    this.progressTimer = null;
   }
 }
