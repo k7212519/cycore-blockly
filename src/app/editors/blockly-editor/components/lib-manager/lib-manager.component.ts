@@ -34,10 +34,13 @@ import {
   tap
 } from 'rxjs';
 import { libraryIcon } from '../library-icon';
+import { LibraryIconMaskPipe } from './library-icon-mask.pipe';
+import { svgIcons } from './library-icons.generated';
 
 @Component({
   selector: 'app-lib-manager',
   imports: [
+    LibraryIconMaskPipe,
     FormsModule,
     CommonModule,
     NzInputModule,
@@ -57,6 +60,7 @@ export class LibManagerComponent implements OnDestroy {
   @Output() close = new EventEmitter();
   @Output() librariesChanged = new EventEmitter<void>();
 
+  readonly svgIcons = svgIcons;
   keyword: string = '';
   tagList: string[] = [];
   libraryList: PackageInfo[] = [];

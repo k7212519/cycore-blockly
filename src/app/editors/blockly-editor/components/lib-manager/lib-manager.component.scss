@@ -13,6 +13,17 @@
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
 
+    .ui-icon {
+        width: 1em;
+        height: 1em;
+        flex-shrink: 0;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
     .header {
         min-height: 92px;
         box-sizing: border-box;
@@ -136,7 +147,12 @@
             box-shadow: var(--shadow-soft);
             backdrop-filter: blur(14px);
 
-            i {
+            .spinner {
+                width: 14px;
+                height: 14px;
+                border: 2px solid currentColor;
+                border-right-color: transparent;
+                border-radius: 50%;
                 animation: lib-manager-spin 1s linear infinite;
             }
         }
@@ -152,7 +168,7 @@
             color: var(--text-secondary);
             text-align: center;
 
-            i {
+            .ui-icon {
                 font-size: 32px;
                 color: var(--text-tertiary);
             }
@@ -200,15 +216,15 @@
                 font-size: 13px;
                 font-weight: 500;
 
-                i {
+                .ui-icon {
                     margin-left: 8px;
                     font-size: 15px;
 
-                    &.fa-badge-check {
+                    &.badge-check {
                         color: #32d074;
                     }
 
-                    &.fa-circle-exclamation {
+                    &.circle-exclamation {
                         color: #ffd057;
                     }
                 }
@@ -244,6 +260,14 @@
                     --module-base: #ac9aff;
                     --module-code: #162959;
                     overflow: hidden;
+
+                    .library-mask {
+                        display: block;
+                        width: 100%;
+                        height: 100%;
+                        background: currentColor;
+                        mask: center / 22px 22px no-repeat;
+                    }
 
                     // A missing glyph generates no line, leaving the SVG in view.
                     i {

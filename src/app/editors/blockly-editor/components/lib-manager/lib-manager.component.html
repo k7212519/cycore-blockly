@@ -1,7 +1,7 @@
 <div class="lib-manager-box">
     <div class="header">
         <div class="btn ccenter" (click)="back()" nz-tooltip [nzTooltipTitle]="'LIB_MANAGER.BACK' | translate">
-            <i class="fa-regular fa-chevron-left"></i>
+            <svg class="ui-icon chevron-left" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
         </div>
         <nz-input-group [nzSuffix]="suffixIconSearch" [nzSize]="'small'">
             <input name="library-search" type="text" nz-input [placeholder]="'LIB_MANAGER.SEARCH_LIBRARY' | translate" [(ngModel)]="keyword"
@@ -9,9 +9,9 @@
         </nz-input-group>
         <ng-template #suffixIconSearch>
             @if(keyword.length > 0){
-            <i class="fa-light fa-xmark" (click)="keyword='';search()"></i>
+            <svg class="ui-icon xmark" viewBox="0 0 24 24" aria-hidden="true" (click)="keyword='';search()"><path d="M6 6l12 12M18 6 6 18"/></svg>
             } @else {
-            <i class="fa-light fa-search"></i>
+            <svg class="ui-icon search" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg>
             }
         </ng-template>
         <div class="tag-list">
@@ -28,13 +28,13 @@
     <div class="lib-list" [class.is-loading]="listLoading">
         @if(listLoading) {
         <div class="list-loading" aria-live="polite">
-            <i class="fa-duotone fa-solid fa-loader"></i>
+            <span class="spinner" aria-hidden="true"></span>
             <span>{{ 'LIB_MANAGER.LOADING' | translate }}</span>
         </div>
         }
         @if(!listLoading && libraryList.length === 0) {
         <div class="empty-state">
-            <i class="fa-light fa-box-open"></i>
+            <svg class="ui-icon box-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v9l9 4 9-4V9M12 12v10M3 5l9-3 9 3-9 4zM3 5 1 9l9 4 2-4 2 4 9-4-2-4"/></svg>
             <span>{{ emptyStateTitle() }}</span>
         </div>
         }
@@ -42,16 +42,24 @@
         <div class="lib-item">
             <div class="name ellipsis" [nz-tooltip] [nzTooltipTitle]="lib.tested?'':'该库未通过测试，可能存在问题'">{{lib._nickname}}
                 @if(lib.tested){
-                <i class="fa-regular fa-badge-check"></i>
+                <svg class="ui-icon badge-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM7 12l3 3 7-7"/></svg>
                 }@else {
-                <i class="fa-regular fa-circle-exclamation"></i>
+                <svg class="ui-icon circle-exclamation" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 7v6m0 4v.1"/></svg>
                 }
                 <span>{{lib.author}}</span>
             </div>
             <div class="desc ellipsis">
-                <div class="icon" aria-hidden="true">
-                    @if(lib._icon){
-                    <i [class]="lib._icon"></i>
+                <div #iconBox class="icon" aria-hidden="true">
+                    @if (lib._icon) {
+                        @defer (on viewport(iconBox)) {
+                            @if (svgIcons.has(lib._icon)) {
+                                @if (lib._icon | libraryIconMask | async; as mask) {
+                                    <span class="library-mask" [style.mask-image]="mask"></span>
+                                }
+                            } @else {
+                                <i [class]="lib._icon"></i>
+                            }
+                        }
                     }
                     <svg class="library-svg-icon" viewBox="0 0 28 28" fill="none" stroke-linejoin="round" stroke-linecap="round">
                         <path d="m3 15 11 6 11-6v3.5L14 25 3 18.5Z" fill="var(--module-base)" />
@@ -82,8 +90,8 @@
                 <div class="btns">
                     @if (lib.url) {
                     <button nz-button class="ccenter" nzSize="small" style="margin-right: 5px;border: none;"
-                        (click)="openUrl(lib.url)">
-                        <i class="fa-regular fa-book"></i>
+                        [attr.aria-label]="lib.url" (click)="openUrl(lib.url)">
+                        <svg class="ui-icon book" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V5a2 2 0 0 1 2-2h12v14H7a2 2 0 0 0 0 4h12M17 17v4M9 8h6"/></svg>
                     </button>
                     }
                     <!-- @if (lib.example) {
