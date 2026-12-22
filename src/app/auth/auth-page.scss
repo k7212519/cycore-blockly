@@ -23,7 +23,7 @@
   color-scheme: light;
   color: var(--ink);
   user-select: text;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "MiSans Regular", sans-serif;
+  font-family: var(--ui-font);
   background: #02234e url('/background.svg') center / cover no-repeat fixed;
 }
 

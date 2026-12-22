@@ -1,5 +1,7 @@
 :root,
 .ddark {
+  --ui-font: "MiSans UI", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --app-bg: #222;
   --canvas-bg: #262626;
   --surface-base: #323437;
@@ -71,7 +73,7 @@ body {
   width: 100vw;
   height: 100vh;
   margin: 0;
-  font-family: "MiSans Regular", "FiraCode Regular" !important;
+  font-family: var(--ui-font) !important;
   overflow: hidden;
   color: var(--text-primary);
   background: var(--app-background) !important;
@@ -118,8 +120,8 @@ textarea {
 }
 
 @font-face {
-  font-family: "MiSans Regular";
-  src: url("/fonts/MiSans-Regular.woff2") format("woff2");
+  font-family: "MiSans UI";
+  src: url("./MiSans-UI.woff2") format("woff2");
   font-display: swap;
 }
 

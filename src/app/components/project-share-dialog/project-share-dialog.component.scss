@@ -140,7 +140,7 @@
   outline: none;
   color: var(--text-primary);
   background: transparent;
-  font-family: 'MiSans', sans-serif;
+  font-family: var(--ui-font);
   font-size: clamp(24px, 6vw, 32px);
   font-weight: 850;
   letter-spacing: .14em;

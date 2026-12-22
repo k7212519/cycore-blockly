@@ -102,7 +102,7 @@
 
             code {
                 padding: 0 5px;
-                font-family: "MiSans Regular", "FiraCode Regular" !important;
+                font-family: var(--ui-font) !important;
                 color: #ffbd08;
             }
         }
@@ -186,21 +186,21 @@
             }
 
             .aily-component-container {
-                font-family: "MiSans Regular", "FiraCode Regular" !important;
+                font-family: var(--ui-font) !important;
                 width: 100%;
             }
 
             .language-aily-state {
                 height: 40px;
                 overflow: hidden;
-                font-family: "MiSans Regular", "FiraCode Regular" !important;
+                font-family: var(--ui-font) !important;
                 display: flex;
                 align-items: center;
             }
 
             .language-aily-board {
                 height: 70px;
-                font-family: "MiSans Regular", "FiraCode Regular" !important;
+                font-family: var(--ui-font) !important;
                 overflow: hidden;
                 display: flex;
                 align-items: center;
@@ -208,14 +208,14 @@
 
             .language-aily-library {
                 height: 70px;
-                font-family: "MiSans Regular", "FiraCode Regular" !important;
+                font-family: var(--ui-font) !important;
                 overflow: hidden;
                 display: flex;
                 align-items: center;
             }
 
             .language-aily-button {
-                font-family: "MiSans Regular", "FiraCode Regular" !important;
+                font-family: var(--ui-font) !important;
                 overflow: hidden;
                 display: flex;
                 align-items: center;
@@ -223,7 +223,7 @@
 
             .language-aily-think {
                 overflow: hidden;
-                font-family: "MiSans Regular", "FiraCode Regular" !important;
+                font-family: var(--ui-font) !important;
                 display: flex;
                 align-items: center;
             }

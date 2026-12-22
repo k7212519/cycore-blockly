@@ -10,6 +10,12 @@ aily Blockly是aily Project下的blockly IDE，前期面向非专业用户提供
 
 > 我们以提供工业级别软件为目标，进行本项目的设计和开发，但本项目目前还处于alpha阶段，不建议用于量产设备固件开发，但当前版本用于原型验证、教育教学是完全没有问题的。  
 
+## 界面字体构建
+
+安装依赖后，使用 `npm run dev` 启动开发服务，使用 `npm run build:prod` 生成生产包。npm 的启动和构建命令会先运行 `npm run font:ui`，从 `src` 下的 HTML、TypeScript 和 SCSS、`public/i18n` 翻译及 Blockly 简繁中文消息中收集字符。原始字体保存在 `scripts/fonts/`，生成的 `src/MiSans-UI.woff2` 无需提交。生产构建会为字体文件名添加内容哈希。
+
+开发服务运行期间新增的字符会先使用系统字体。运行 `npm run font:ui` 或重新启动开发服务即可更新字库。直接调用 Angular CLI 时，先运行 `npm run font:ui`，或改用 `npm run ng -- build`。
+
 ## 当前版本亮点  
 1. 工程化项目管理
 使用npm进行项目管理，做到以项目为单位进行开发板和库的管理。解决了诸多传统嵌入式开发环境的工程化不足的问题。如，使用Arduino IDE可能出现board package、库和当前项目不匹配，造成编译失败，运行错误的问题。在本软件上，各项目中的开发板版本和库版本是独立的，项目间互不影响。

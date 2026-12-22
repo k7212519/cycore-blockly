@@ -27,7 +27,7 @@ jobs:
 
       - name: Build Angular App
         run: |
-          ng build --base-href ./
+          npm run build
         env:
           NODE_ENV: production
 

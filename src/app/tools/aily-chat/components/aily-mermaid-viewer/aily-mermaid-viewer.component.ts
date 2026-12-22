@@ -114,7 +114,7 @@ export class AilyMermaidViewerComponent implements OnInit, OnDestroy, OnChanges 
       startOnLoad: false,
       theme: this.themeService.isLight ? 'default' : 'dark',
       securityLevel: 'loose',
-      fontFamily: 'MiSans, sans-serif',
+      fontFamily: '"MiSans UI", system-ui, sans-serif',
       htmlLabels: true,
       deterministicIds: false,
       deterministicIDSeed: undefined,
