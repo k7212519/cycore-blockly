@@ -1,4 +1,4 @@
-import { Component, ChangeDetectorRef } from '@angular/core';
+import { Component, ChangeDetectorRef, Input } from '@angular/core';
 import { ActionState, UiService } from '../../../services/ui.service';
 import { FOOTER_BTNS, IMenuItem } from '../../../configs/menu.config';
 import { NzToolTipModule } from 'ng-zorro-antd/tooltip';
@@ -13,6 +13,7 @@ export class FooterComponent {
   actionData: ActionState | null;
   timer;
 
+  @Input() showLogButton = false;
   FOOTER_BTNS = FOOTER_BTNS;
 
   constructor(

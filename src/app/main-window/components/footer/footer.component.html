@@ -1,13 +1,14 @@
 <div class="footer-box">
-  <!-- 打开的窗口就显示图标在这里 -->
-  @for(item of FOOTER_BTNS; track item.name) {
-  <div class="btn ccenter" 
-       [class.active]="isButtonActive(item)" 
-       [nzTooltipTitle]="isButtonActive(item) ? '折叠日志' : '展开日志'"
-       nz-tooltip 
-       (click)="process(item)">
-    <i [class]="isButtonActive(item) ? 'fa-light fa-chevron-down' : 'fa-light fa-chevron-up'"></i>
-  </div>
+  @if (showLogButton) {
+    @for(item of FOOTER_BTNS; track item.name) {
+    <div class="btn ccenter"
+         [class.active]="isButtonActive(item)"
+         [nzTooltipTitle]="isButtonActive(item) ? '折叠日志' : '展开日志'"
+         nz-tooltip
+         (click)="process(item)">
+      <i [class]="isButtonActive(item) ? 'fa-light fa-chevron-down' : 'fa-light fa-chevron-up'"></i>
+    </div>
+    }
   }
   <!-- 这里显示状态，如保存中，项目加载中，正在安装xxx等 -->
   @if(actionData){

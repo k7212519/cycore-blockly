@@ -8,7 +8,7 @@
             <router-outlet></router-outlet>
           </ngx-simplebar>
         </div>
-        @if (showBbox) {
+        @if (isProjectEditor && showBbox) {
         <div nz-resizable class="resizable-box" [style.height.px]="bottomHeight" [nzMaxHeight]="600" [nzMinHeight]="50"
           (nzResize)="onContentResize($event)">
           <nz-resize-handle nzDirection="top" nzCursorType="grid">
@@ -108,7 +108,7 @@
       }
     </nz-layout>
   </div>
-  <app-footer></app-footer>
+  <app-footer [showLogButton]="isProjectEditor"></app-footer>
   <app-notification></app-notification>
 </div>
 

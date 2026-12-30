@@ -61,6 +61,10 @@ export class MainWindowComponent {
 
   showRbox = false;
   showBbox = false;
+
+  get isProjectEditor(): boolean {
+    return this.router.url.startsWith('/main/blockly-editor') || this.router.url.startsWith('/main/code-editor');
+  }
   terminalTab = 'log';
   selectedTabIndex = 0;
 
@@ -105,6 +109,9 @@ export class MainWindowComponent {
     this.router.events.pipe(
       filter(event => event instanceof NavigationEnd)
     ).subscribe(() => {
+      if (!this.isProjectEditor) {
+        this.closeBottomPanel();
+      }
       this.uiService.updateFooterState({ text: '', timeout: 0 });
     });
 
