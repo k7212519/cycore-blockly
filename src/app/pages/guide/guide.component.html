@@ -20,15 +20,15 @@
         <span>Saved Projects</span>
       </div>
       <div class="list-actions">
-        <button nz-button class="refresh-btn" nz-tooltip nzTooltipTitle="刷新" [disabled]="loadingProjects"
+        <button type="button" class="project-action refresh-btn" aria-label="刷新项目列表" nz-tooltip nzTooltipTitle="刷新" [disabled]="loadingProjects"
           (click)="loadProjects()">
           <i class="fa-regular fa-rotate-right" [class.spinning]="loadingProjects"></i>
         </button>
-        <button nz-button class="import-project-btn" (click)="openImportProjectDialog()">
+        <button type="button" class="project-action import-project-btn" (click)="openImportProjectDialog()">
           <i class="fa-light fa-cloud-arrow-down"></i>
           <span>导入项目</span>
         </button>
-        <button nz-button nzType="primary" class="new-project-btn" (click)="process({ action: 'project-new' })">
+        <button type="button" class="project-action new-project-btn" (click)="process({ action: 'project-new' })">
           <i class="fa-light fa-file-circle-plus"></i>
           <span>新建项目</span>
         </button>
@@ -57,8 +57,8 @@
       <img src="imgs/folder.svg" alt="" draggable="false">
       <h3>暂无保存的项目</h3>
       <div class="empty-actions">
-        <button nz-button (click)="openImportProjectDialog()">导入项目</button>
-        <button nz-button nzType="primary" (click)="process({ action: 'project-new' })">新建项目</button>
+        <button type="button" class="project-action import-project-btn" (click)="openImportProjectDialog()">导入项目</button>
+        <button type="button" class="project-action new-project-btn" (click)="process({ action: 'project-new' })">新建项目</button>
       </div>
     </div>
     } @else {

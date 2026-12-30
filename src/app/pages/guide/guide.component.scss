@@ -1,4 +1,7 @@
 @mixin guide-dark-theme {
+  --guide-action-glass: rgba(54, 56, 61, .82);
+  --guide-action-glint: rgba(255, 255, 255, .09);
+  --guide-action-shadow: 0 2px 5px #0002, 0 5px 16px #00000015;
   --guide-page-bg: var(--app-bg);
   --guide-card: rgba(34, 34, 34, 0.18);
   --guide-card-hover: rgba(42, 45, 51, 0.42);
@@ -14,6 +17,9 @@
 }
 
 @mixin guide-light-theme {
+  --guide-action-glass: rgba(255, 255, 255, .79);
+  --guide-action-glint: rgba(255, 255, 255, .85);
+  --guide-action-shadow: 0 2px 3px #24345009, 0 4px 14px #24345010;
   --guide-page-bg: var(--app-background);
   --guide-card: rgba(255, 255, 255, 0.78);
   --guide-card-hover: rgba(255, 255, 255, 0.96);
@@ -68,12 +74,6 @@
 
 :host-context(.llight) .guide-shell {
   @include guide-light-theme;
-}
-
-:host-context(.llight) .new-project-btn {
-  background: var(--brand-gradient);
-  border-color: transparent;
-  box-shadow: 0 8px 18px rgba(71, 92, 190, 0.16);
 }
 
 :host-context(.ddark) .guide-shell {
@@ -138,59 +138,54 @@
   flex: 0 0 auto;
 }
 
-.new-project-btn {
-  height: 38px;
-  padding: 0 15px;
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 700;
-  border-color: transparent;
-  box-shadow: 0 10px 22px rgba(28, 118, 255, 0.2);
-
-  i {
-    margin-right: 7px;
-  }
-}
-
-.import-project-btn {
-  height: 38px;
-  padding: 0 14px;
-  border-radius: 12px;
-  border-color: var(--guide-border);
+.project-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-sizing: border-box;
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--guide-border);
+  border-radius: 999px;
+  font: 600 13px/1 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif;
+  white-space: nowrap;
   color: var(--guide-text);
-  background: var(--guide-card);
-  font-size: 13px;
-  font-weight: 700;
+  background: linear-gradient(180deg, var(--guide-action-glint), transparent 52%), var(--guide-action-glass);
+  box-shadow: inset 0 1px var(--guide-action-glint), var(--guide-action-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(165%);
+  cursor: pointer;
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 
-  i {
-    margin-right: 7px;
-    color: var(--guide-accent);
+  i { font-size: 16px; }
+  &:focus-visible { outline: 2px solid var(--guide-accent); outline-offset: 3px; }
+  &:hover:enabled { background-color: color-mix(in srgb, var(--guide-action-glass) 90%, var(--guide-text)); }
+  &:active:enabled { transform: scale(.95); }
+  &:disabled { opacity: .62; cursor: wait; }
+
+  &.new-project-btn {
+    color: #fff;
+    border-color: transparent;
+    background: linear-gradient(180deg, #0780cd, #0267b3);
+    box-shadow: inset 0 1px 1px #ffffff40, 0 5px 12px #036eb726;
+
+    &:hover { box-shadow: inset 0 1px 1px #ffffff40, 0 7px 16px #036eb738; }
   }
 
-  &:hover {
-    border-color: color-mix(in srgb, var(--guide-accent) 54%, var(--guide-border));
-    color: var(--guide-text);
-    background: var(--guide-card-hover);
-  }
-}
+  &.import-project-btn i { color: var(--guide-accent); }
 
-.refresh-btn {
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border-radius: 12px;
-  border-color: var(--guide-border);
-  color: var(--guide-text);
-  background: var(--guide-card);
-  -webkit-backdrop-filter: saturate(180%) blur(18px);
-  backdrop-filter: saturate(180%) blur(18px);
+  &.refresh-btn {
+    width: 42px;
+    padding: 0;
+    border-radius: 50%;
 
-  i {
-    transition: transform 160ms ease;
+    i { transition: transform 160ms ease; }
+    &:hover:enabled i { transform: rotate(32deg); }
   }
 
-  &:hover i {
-    transform: rotate(32deg);
+  @media (prefers-reduced-motion: reduce) {
+    &, &.refresh-btn i { transition: none; }
   }
 }
 
@@ -698,6 +693,9 @@
   .list-actions {
     width: 100%;
     flex-wrap: wrap;
+    gap: 8px;
+
+    .project-action:not(.refresh-btn) { padding: 0 11px; }
   }
 
   .project-grid {
