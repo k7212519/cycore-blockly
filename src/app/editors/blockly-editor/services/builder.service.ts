@@ -109,6 +109,7 @@ export class _BuilderService {
       }
       this.lastCode = code;
       const result = await this.projectService.compileServerProject(code);
+      if (result !== this.projectService.lastServerCompileResult) throw new Error('项目已变化，请重新编译');
       if (this.cancelled) {
         throw { state: 'warn', text: '编译已取消' };
       }

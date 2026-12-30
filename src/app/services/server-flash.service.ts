@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { ProjectService } from './project.service';
+import { ProjectService, ServerCompileResult } from './project.service';
 import { EspLoaderService, FlashFile, FlashOptions, TerminalHandler } from './esploader.service';
 import { NoticeService } from './notice.service';
 import { LogService } from './log.service';
@@ -39,11 +39,24 @@ export class ServerFlashService {
     });
   }
 
-  async flashLastCompile(serialPortInput: any): Promise<ActionState> {
+  async flashLastCompile(serialPortInput: any, unchanged: () => boolean = () => true): Promise<ActionState> {
     const compileResult = this.projectService.lastServerCompileResult;
     const flashFiles = compileResult?.flashFiles || [];
     if (!compileResult?.success || flashFiles.length === 0) {
       throw new Error('未找到可烧录的服务端编译产物，请先编译项目');
+    }
+
+    const { projectId, artifactId } = compileResult;
+    const prefix = `/api/projects/${projectId}/artifacts/${artifactId}/files/`;
+    const assertCurrent = () => {
+      if (!projectId || !artifactId || projectId !== this.projectService.currentProjectId ||
+          compileResult !== this.projectService.lastServerCompileResult || !unchanged()) {
+        throw new Error('项目或编译产物已变化，请重新编译');
+      }
+    };
+    assertCurrent();
+    if (flashFiles.some(file => !file.fileName || file.url !== prefix + file.fileName || !file.sha256 || !file.size)) {
+      throw new Error('固件清单无效，请重新编译');
     }
 
     let serialPort = serialPortInput?.port || serialPortInput;
@@ -64,13 +77,14 @@ export class ServerFlashService {
     this.cancelled = false;
 
     try {
-      return await this.performFlash(serialPort, flashFiles);
+      return await this.performFlash(serialPort, compileResult, assertCurrent);
     } finally {
       this.running = false;
     }
   }
 
-  private async performFlash(serialPort: any, flashFiles: any[]): Promise<ActionState> {
+  private async performFlash(serialPort: any, compileResult: ServerCompileResult, assertCurrent: () => void): Promise<ActionState> {
+    const flashFiles = compileResult.flashFiles!;
     this.noticeService.update({
       title: '上传中',
       text: '正在下载固件',
@@ -84,6 +98,11 @@ export class ServerFlashService {
     for (const file of flashFiles) {
       const buffer = await this.projectService.downloadServerArtifactFile(file);
       this.throwIfCancelled();
+      if (buffer.byteLength !== file.size) throw new Error('固件大小不匹配，请重新编译');
+      const digest = await crypto.subtle.digest('SHA-256', buffer);
+      const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+      if (sha256 !== file.sha256) throw new Error('固件校验失败，请重新编译');
+      assertCurrent();
       fileArray.push({
         address: file.address,
         data: new Uint8Array(buffer)
@@ -91,6 +110,9 @@ export class ServerFlashService {
     }
 
     const uploadConfig = await this.getUploadConfig();
+    if (!await this.projectService.isCompileCurrent(compileResult)) throw new Error('云端项目已变化，请重新编译');
+    assertCurrent();
+    this.throwIfCancelled();
     const totalBytes = fileArray.reduce((sum, item) => sum + item.data.length, 0);
     const terminalHandler: TerminalHandler = {
       write: text => this.logService.update({ detail: text }),
@@ -113,6 +135,7 @@ export class ServerFlashService {
         throw new Error('串口监视器未能释放端口，请关闭串口后重试');
       }
       this.throwIfCancelled();
+      assertCurrent();
       const initialized = await this.espLoaderService.initializeWithPort(
         serialPort,
         uploadConfig.baudRate,
@@ -124,7 +147,7 @@ export class ServerFlashService {
         throw new Error('连接开发板失败，请确认串口权限和开发板状态');
       }
 
-      const videoCapacity = this.projectService.lastServerCompileResult?.videoCapacity;
+      const videoCapacity = compileResult.videoCapacity;
       if (videoCapacity) {
         const table = fileArray.find(file => file.address === 0x8000);
         if (!table) throw new Error('视频固件缺少分区表');
@@ -132,6 +155,7 @@ export class ServerFlashService {
         this.throwIfCancelled();
       }
 
+      assertCurrent();
       const flashSucceeded = await this.espLoaderService.flash({
         fileArray,
         flashSize: uploadConfig.flashSize,

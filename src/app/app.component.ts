@@ -32,13 +32,14 @@ export class AppComponent implements OnInit, OnDestroy {
       reason => this.handleSessionInvalidated(reason)
     ));
     this.subscriptions.add(this.edaAuthService.authenticated$.subscribe(authenticated => {
+      if (authenticated) this.themeService.enableWorkspaceStyles();
       if (authenticated && this.sessionWarningId) {
         this.message.remove(this.sessionWarningId);
         this.sessionWarningId = undefined;
       }
     }));
     await this.configService.init();
-    this.themeService.initialize();
+    this.themeService.initialize(!!this.edaAuthService.token);
     await this.translationService.init();
     await this.edaAuthService.initialize();
   }

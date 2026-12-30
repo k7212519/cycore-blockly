@@ -98,6 +98,7 @@ export class _ProjectService {
   }
 
   async compileServerProject(agentProjectId?: string) {
+    const projectId = agentProjectId ?? this.projectService.currentProjectId;
     if (!this.workflowService.startBuild()) {
       const state = this.workflowService.currentState;
       let msg = '系统繁忙';
@@ -137,7 +138,9 @@ export class _ProjectService {
         progress: 0,
         setTimeout: 0
       });
-      const result = await this.projectService.compileServerProject(undefined, agentProjectId);
+      if (projectId !== this.projectService.currentProjectId) throw new Error('项目已切换，请重新编译');
+      const result = await this.projectService.compileServerProject(undefined, projectId);
+      if (result !== this.projectService.lastServerCompileResult) throw new Error('项目已变化，请重新编译');
       clearInterval(progressInterval);
       
       this.logService.update({
@@ -169,14 +172,18 @@ export class _ProjectService {
       return { success: false, result: { state: 'error', text: '请先选择串口' } };
     }
 
-    const hasDirtyFiles = this.hasUnsavedChanges();
-    if (hasDirtyFiles || !this.projectService.lastServerCompileResult?.flashFiles?.length) {
+    const projectId = this.projectService.currentProjectId;
+    const editor = this.codeEditorComponent;
+    const sameEditor = () => projectId === this.projectService.currentProjectId && editor === this.codeEditorComponent;
+    if (this.hasUnsavedChanges() || !await this.projectService.isCompileCurrent()) {
+      if (!sameEditor()) throw new Error('项目已切换，请重新上传');
       const build = await this.compileServerProject();
       if (build.success === false) {
         return build;
       }
     }
 
+    if (!sameEditor() || this.hasUnsavedChanges()) throw new Error('项目已变化，请重新上传');
     let uploadStarted = false;
     if (!this.workflowService.startUpload()) {
       const state = this.workflowService.currentState;
@@ -188,7 +195,7 @@ export class _ProjectService {
 
     try {
       uploadStarted = true;
-      const result = await this.serverFlashService.flashLastCompile(serialPort);
+      const result = await this.serverFlashService.flashLastCompile(serialPort, () => sameEditor() && !this.hasUnsavedChanges());
       this.workflowService.finishUpload(true);
       return { success: true, result };
     } catch (error: any) {

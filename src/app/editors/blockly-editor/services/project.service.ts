@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { NzModalService } from 'ng-zorro-antd/modal';
 import { BlocklyService } from './blockly.service';
 import { ActionService } from '../../../services/action.service';
 import { ProjectService as AppProjectService } from '../../../services/project.service';
@@ -17,7 +18,8 @@ export class _ProjectService {
   constructor(
     private blocklyService: BlocklyService,
     private actionService: ActionService,
-    private appProjectService: AppProjectService
+    private appProjectService: AppProjectService,
+    private modal: NzModalService
   ) { }
 
   init() {
@@ -69,8 +71,32 @@ export class _ProjectService {
 
   async save(_path: string, _createHistory: boolean = true) {
     const jsonData = this.blocklyService.getWorkspaceJson();
-    await this.appProjectService.saveServerBlockly(jsonData);
-    this.savedServerJson = JSON.stringify(jsonData);
+    const projectId = this.appProjectService.currentProjectId;
+    const submitted = JSON.stringify(jsonData);
+    try {
+      await this.appProjectService.saveServerBlockly(jsonData, projectId);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('VERSION_CONFLICT') &&
+          projectId === this.appProjectService.currentProjectId) {
+        this.modal.confirm({
+          nzTitle: '云端项目已变化，未覆盖云端内容',
+          nzContent: '当前积木仍在编辑器中。建议先下载本地副本，再重新打开云端项目进行核对。',
+          nzOkText: '下载积木副本',
+          nzCancelText: '留在编辑器',
+          nzOnOk: () => {
+            const url = URL.createObjectURL(new Blob([submitted], {type: 'application/json'}));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'project-' + projectId + '.abi';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          },
+        });
+      }
+      throw error;
+    }
+    this.savedServerJson = submitted;
+    if (this.hasUnsavedChanges()) throw new Error('保存期间积木已修改，请再次保存');
   }
 
   async saveCurrentProject(createHistory: boolean = true): Promise<void> {

@@ -79,3 +79,48 @@ describe('Code editor project save', () => {
     expect(stateSubject.value).toBe('error');
   });
 });
+
+describe('Code editor firmware selection', () => {
+  it('recompiles after a manual save and a project switch, and reuses only a verified build', async () => {
+    const actions = new ActionService();
+    const builds: string[] = [];
+    const flashed: string[] = [];
+    const project: ProjectService = Object.assign(Object.create(ProjectService.prototype), {
+      currentProjectIdSubject: new BehaviorSubject('a'),
+      currentProjectPathSubject: new BehaviorSubject('path'),
+      fullBuildProjects: new Set<string>(),
+      http: {
+        put: () => of({ code: 200 }),
+        post: () => {
+          const projectId = project.currentProjectId;
+          builds.push(projectId);
+          return of({ code: 200, data: {
+            projectId, success: true, artifactId: projectId + builds.length,
+            inputRevision: 'rev', flashFiles: [{}],
+          } });
+        },
+        get: () => of({ code: 200, data: { current: true, inputRevision: 'rev' } }),
+      },
+    });
+    const workflow = { startBuild: () => true, finishBuild: () => {}, startUpload: () => true, finishUpload: () => {} };
+    const flash = { flashLastCompile: async () => {
+      flashed.push(project.lastServerCompileResult!.artifactId!);
+      return { state: 'done' };
+    } };
+    const notifications = { update: () => {} };
+    const service = new _ProjectService(actions, project, notifications as any, notifications as any,
+      { currentPort: {} } as any, workflow as any, flash as any);
+    service.registerCodeEditor({ openedFiles: [], saveFile: async () => {} });
+    service.init();
+    const upload = () => actions.dispatchWithFeedback('upload-begin', {}).toPromise();
+    await project.compileServerProject();
+    await project.saveServerFile('main.ino', 'changed');
+    await upload();
+    await upload();
+    project.currentProjectId = 'b';
+    await upload();
+    expect(builds).toEqual(['a', 'a', 'b']);
+    expect(flashed).toEqual(['a2', 'a2', 'b3']);
+    service.destroy();
+  });
+});

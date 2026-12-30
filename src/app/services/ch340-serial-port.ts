@@ -1,4 +1,5 @@
-import { SerialOptions, WebUSBSerialPort } from 'esptool-js';
+import type { SerialOptions } from 'esptool-js';
+import { WebUSBSerialPort } from 'esptool-js/lib/webusb.js';
 
 /** 官方 CH340/CH341 适配器，加上应用需要的选项校验和失败清理。 */
 export class Ch340SerialPort extends WebUSBSerialPort {

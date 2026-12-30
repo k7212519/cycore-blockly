@@ -56,19 +56,49 @@
             <div class="tool-panel" [class.tool-panel-code-viewer]="tool === 'code-viewer'" [style.z-index]="tool === topTool ? 100 : 1">
               @switch (tool) {
               @case ("code-viewer") {
-              <app-code-viewer></app-code-viewer>
+                @defer (on immediate) {
+                  <app-code-viewer></app-code-viewer>
+                } @loading (after 150ms) {
+                  <div class="ccenter" role="status">正在加载…</div>
+                } @error {
+                  <div class="ccenter" role="alert">工具加载失败，请刷新重试。</div>
+                }
               }
               @case ("serial-monitor") {
-              <app-serial-monitor></app-serial-monitor>
+                @defer (on immediate) {
+                  <app-serial-monitor></app-serial-monitor>
+                } @loading (after 150ms) {
+                  <div class="ccenter" role="status">正在加载…</div>
+                } @error {
+                  <div class="ccenter" role="alert">工具加载失败，请刷新重试。</div>
+                }
               }
               @case ("simulator") {
-              <app-simulator></app-simulator>
+                @defer (on immediate) {
+                  <app-simulator></app-simulator>
+                } @loading (after 150ms) {
+                  <div class="ccenter" role="status">正在加载…</div>
+                } @error {
+                  <div class="ccenter" role="alert">工具加载失败，请刷新重试。</div>
+                }
               }
               @case ("app-store") {
-              <app-app-store></app-app-store>
+                @defer (on immediate) {
+                  <app-app-store></app-app-store>
+                } @loading (after 150ms) {
+                  <div class="ccenter" role="status">正在加载…</div>
+                } @error {
+                  <div class="ccenter" role="alert">工具加载失败，请刷新重试。</div>
+                }
               }
               @case ("user-center") {
-              <app-user-center></app-user-center>
+                @defer (on immediate) {
+                  <app-user-center></app-user-center>
+                } @loading (after 150ms) {
+                  <div class="ccenter" role="status">正在加载…</div>
+                } @error {
+                  <div class="ccenter" role="alert">工具加载失败，请刷新重试。</div>
+                }
               }
               }
             </div>

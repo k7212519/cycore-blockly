@@ -75,6 +75,10 @@ export class _UploaderService {
 
     this.cancelled = false;
     this.uploadInProgress = true;
+    const projectId = this.projectService.currentProjectId;
+    const workspace = this.blocklyService.workspace;
+    const unchanged = () => this.projectService.currentProjectId === projectId &&
+      workspace === this.blocklyService.workspace && !this.blocklyProjectService.hasUnsavedChanges();
 
     try {
       await this.blocklyProjectService.saveCurrentProject(false);
@@ -83,7 +87,8 @@ export class _UploaderService {
       const needsBuild = !this.builderService.passed
         || code !== this.builderService.lastCode
         || this.projectService.currentProjectPath !== this.builderService.currentProjectPath
-        || !this.projectService.lastServerCompileResult?.flashFiles?.length;
+        || !await this.projectService.isCompileCurrent();
+      if (!unchanged()) throw new Error('项目已变化，请重新上传');
       if (needsBuild) await this.builderService.build();
       if (this.cancelled) throw { state: 'warn', text: '上传已取消' };
       if (!this.projectService.lastServerCompileResult?.flashFiles?.length) {
@@ -94,7 +99,7 @@ export class _UploaderService {
       }
 
       this.builderService.isUploading = true;
-      const result = await this.serverFlashService.flashLastCompile(serialPort);
+      const result = await this.serverFlashService.flashLastCompile(serialPort, unchanged);
       if (this.cancelled) throw { state: 'warn', text: '上传已取消' };
       this.workflowService.finishUpload(true);
       return result;

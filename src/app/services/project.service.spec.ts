@@ -1,4 +1,4 @@
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 import { ProjectService } from './project.service';
 
 describe('ProjectService macro mutations', () => {
@@ -118,7 +118,7 @@ describe('ProjectService editor initialization', () => {
 
 describe('ProjectService build mode', () => {
   it('requests a clean build only for the selected project without invalidating uploads', async () => {
-    const post = jasmine.createSpy('post').and.returnValue(of({ code: 200, data: { success: true } }));
+    const post = jasmine.createSpy('post').and.returnValue(of({ code: 200, data: { success: true, projectId: 'a' } }));
     const service: ProjectService = Object.assign(Object.create(ProjectService.prototype), {
       currentProjectIdSubject: new BehaviorSubject('a'),
       fullBuildProjects: new Set<string>(),
@@ -138,5 +138,32 @@ describe('ProjectService build mode', () => {
     service.fullBuild = false;
     await service.compileServerProject();
     expect(post.calls.mostRecent().args[1].fullBuild).toBeUndefined();
+  });
+});
+
+describe('ProjectService firmware lifetime', () => {
+  it('drops builds after writes, project switches and late responses', async () => {
+    const result = { projectId: 'a', success: true, artifactId: 'old', flashFiles: [{}] };
+    const response = new Subject<any>();
+    const service: ProjectService = Object.assign(Object.create(ProjectService.prototype), {
+      currentProjectIdSubject: new BehaviorSubject('a'),
+      currentProjectPathSubject: new BehaviorSubject('path'),
+      fullBuildProjects: new Set<string>(),
+      http: { post: () => of({code: 200, data: result}), put: () => of({code: 200}) },
+    });
+    await service.compileServerProject();
+    expect(service.lastServerCompileResult).toBeTruthy();
+    await service.saveServerFile('main.ino', 'changed');
+    expect(service.lastServerCompileResult).toBeNull();
+    await service.compileServerProject();
+    service.currentProjectId = 'b';
+    expect(service.lastServerCompileResult).toBeNull();
+    service.currentProjectId = 'a';
+    (service as any).http.post = () => response;
+    const pending = service.compileServerProject();
+    service.currentProjectId = 'b';
+    response.next({code: 200, data: result});
+    await pending;
+    expect(service.lastServerCompileResult).toBeNull();
   });
 });

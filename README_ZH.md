@@ -12,7 +12,9 @@ aily Blockly是aily Project下的blockly IDE，前期面向非专业用户提供
 
 ## 界面字体构建
 
-安装依赖后，使用 `npm run dev` 启动开发服务，使用 `npm run build:prod` 生成生产包。npm 的启动和构建命令会先运行 `npm run font:ui`，从 `src` 下的 HTML、TypeScript 和 SCSS、`public/i18n` 翻译及 Blockly 简繁中文消息中收集字符。原始字体保存在 `scripts/fonts/`，生成的 `src/MiSans-UI.woff2` 无需提交。生产构建会为字体文件名添加内容哈希。
+安装依赖后，使用 `npm run dev` 启动开发服务，使用 `npm run build:prod` 生成生产包。npm 的启动和构建命令会先运行 `npm run font:ui`，从 `src` 下的 HTML、TypeScript 和 SCSS、`public/i18n` 翻译及 Blockly 简繁中文消息中收集字符。原始字体保存在 `scripts/fonts/`，构建会将账号页面和其余界面使用的 MiSans 字形分开打包，并从 Font Awesome 提取常用图标。动态指定的其他图标仍可使用完整字体。生产构建会为字体文件名添加内容哈希。
+
+同一脚本也生成账号页的明暗主题（基础样式和消息提示），并按源码中出现的 `animate__*` 类名提取动画。新增账号页组件时需要同步检查主题导入。生成文件无需提交。
 
 开发服务运行期间新增的字符会先使用系统字体。运行 `npm run font:ui` 或重新启动开发服务即可更新字库。直接调用 Angular CLI 时，先运行 `npm run font:ui`，或改用 `npm run ng -- build`。
 

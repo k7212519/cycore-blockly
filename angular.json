@@ -54,7 +54,7 @@
                 "output": "/themes"
               },
               {
-                "glob": "ng-zorro-antd.dark.css",
+                "glob": "ng-zorro-antd.dark.min.css",
                 "input": "node_modules/ng-zorro-antd",
                 "output": "/themes"
               },
@@ -71,8 +71,7 @@
             ],
             "styles": [
               "src/styles.scss",
-              "node_modules/animate.css/animate.min.css",
-              "node_modules/loaders.css/loaders.min.css",
+              "src/ui-animations.css",
               "node_modules/ng-zorro-antd/resizable/style/index.less",
               "node_modules/ng-zorro-antd/code-editor/style/index.css",
               "node_modules/angular2-draggable/css/resizable.min.css",
@@ -101,6 +100,7 @@
                   "maximumError": "1MB"
                 }
               ],
+              "optimization": { "styles": { "inlineCritical": false } },
               "outputHashing": "all"
             },
             "prod": {
@@ -122,6 +122,7 @@
                   "maximumError": "1MB"
                 }
               ],
+              "optimization": { "styles": { "inlineCritical": false } },
               "outputHashing": "all"
             },
             "development": {

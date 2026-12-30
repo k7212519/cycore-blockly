@@ -27,11 +27,22 @@ export class ThemeService {
     private configService: ConfigService,
   ) {}
 
-  initialize(): ThemeMode {
+  private workspaceStyles = false;
+
+  enableWorkspaceStyles(theme = this.currentTheme): void {
+    if (this.workspaceStyles) return;
+    this.workspaceStyles = true;
+    this.document.getElementById('workspace-icons')?.setAttribute('href', 'fonts/fontawesome6/css/all.min.css');
+    this.swapZorroTheme(theme);
+  }
+
+  initialize(hasSession = false): ThemeMode {
     const storedTheme = localStorage.getItem(ThemeService.STORAGE_KEY);
     const theme = this.normalize(storedTheme || this.configService.data?.theme);
 
     this.configService.data.theme = theme;
+    // Fetch the workspace CSS in parallel with session validation on a cold start.
+    if (hasSession) this.enableWorkspaceStyles(theme);
     this.applyTheme(theme);
     return theme;
   }
@@ -84,7 +95,9 @@ export class ThemeService {
 
   private swapZorroTheme(theme: ThemeMode): void {
     const id = 'ng-zorro-theme';
-    const href = `themes/ng-zorro-antd${theme === 'dark' ? '.dark' : '.min'}.css`;
+    const href = this.workspaceStyles
+      ? `themes/ng-zorro-antd${theme === 'dark' ? '.dark' : ''}.min.css`
+      : `themes/auth-${theme}.css`;
     let link = this.document.getElementById(id) as HTMLLinkElement | null;
 
     if (!link) {

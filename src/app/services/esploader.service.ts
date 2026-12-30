@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { ESPLoader, Transport, FlashOptions as EspFlashOptions, FlashModeValues, FlashFreqValues, FlashSizeValues } from 'esptool-js';
+import type { ESPLoader, Transport, FlashOptions as EspFlashOptions, FlashModeValues, FlashFreqValues, FlashSizeValues } from 'esptool-js';
 import { SerialService } from './serial.service';
 // encode 已不再需要，AT 命令由 AtCommandService 处理
 // import { encode } from 'js-base64';
@@ -87,6 +87,8 @@ export class EspLoaderService {
       }
 
       // 创建传输对象
+      const { ESPLoader, Transport } = await import('esptool-js');
+      if (this.isCancelled) return false;
       this.transport = new Transport(this.serialPort);
       this.terminalHandler = terminalHandler || this.createDefaultTerminal();
 
@@ -128,6 +130,8 @@ export class EspLoaderService {
       this.terminalHandler = terminalHandler || this.createDefaultTerminal();
       
       // 创建 Transport（第二个参数 true 启用调试追踪）
+      const { ESPLoader, Transport } = await import('esptool-js');
+      if (this.isCancelled) return false;
       this.transport = new Transport(this.serialPort, true);
       
       // 创建 ESPLoader

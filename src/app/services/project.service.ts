@@ -94,6 +94,8 @@ export interface VideoCapacity {
   partitionChanged: boolean; requiresUsb: boolean; fileSystemMayBeLost: boolean;
 }
 export interface ServerCompileResult {
+  projectId?: string;
+  inputRevision?: string;
   videoCapacity?: VideoCapacity;
   success: boolean;
   text: string;
@@ -107,6 +109,7 @@ export interface ServerCompileResult {
 }
 
 export interface ServerFlashFile {
+  sha256?: string;
   address: number;
   fileName: string;
   url: string;
@@ -212,6 +215,27 @@ export class ProjectService {
     name: 'Cycore MCU DevCloud',
   };
   lastServerCompileResult: ServerCompileResult | null = null;
+  private compileTicket?: symbol;
+  private blocklySession?: { revision: string; pending: Promise<void> };
+
+  private invalidateCompile(projectId: string): void {
+    if (projectId !== this.currentProjectId) return;
+    this.compileTicket = undefined;
+    this.lastServerCompileResult = null;
+  }
+
+  async isCompileCurrent(result = this.lastServerCompileResult): Promise<boolean> {
+    if (!result?.success || !result.artifactId || !result.inputRevision || !result.flashFiles?.length ||
+        result.projectId !== this.currentProjectId || result !== this.lastServerCompileResult) return false;
+    const base = API.serverProjects + '/' + encodeURIComponent(result.projectId);
+    const status = await this.unwrap<{current: boolean; inputRevision: string}>(
+      this.http.get(base + '/artifacts/' + encodeURIComponent(result.artifactId), {
+        headers: { 'Cache-Control': 'no-cache' },
+      })
+    );
+    return result === this.lastServerCompileResult && result.projectId === this.currentProjectId &&
+      status.current && result.inputRevision === status.inputRevision;
+  }
 
   // Session-only preference. Never send it as a board option or change the last upload artifact.
   private readonly fullBuildProjects = new Set<string>();
@@ -242,6 +266,10 @@ export class ProjectService {
   }
 
   set currentProjectId(projectId: string) {
+    if (this.currentProjectId !== projectId) {
+      this.invalidateCompile(this.currentProjectId);
+      this.blocklySession = undefined;
+    }
     this.currentProjectIdSubject.next(projectId || '');
     if (projectId) {
       this.currentProjectPathSubject.next(this.serverProjectPath(projectId));
@@ -697,6 +725,7 @@ export class ProjectService {
   }
 
   async deleteServerProject(projectId: string): Promise<void> {
+    this.invalidateCompile(projectId);
     await this.unwrap<void>(
       this.http.delete<ApiResult<void>>(`${API.serverProjects}/${encodeURIComponent(projectId)}`)
     );
@@ -738,6 +767,7 @@ export class ProjectService {
   }
 
   async updateServerProject(projectId: string, name: string): Promise<ServerProjectInfo> {
+    this.invalidateCompile(projectId);
     const projectInfo = await this.unwrap<ServerProjectInfo>(
       this.http.put<ApiResult<ServerProjectInfo>>(`${API.serverProjects}/${encodeURIComponent(projectId)}`, { name })
     );
@@ -807,6 +837,7 @@ export class ProjectService {
   }
 
   async installServerProjectLibrary(name: string, projectId = this.currentProjectId): Promise<any[]> {
+    this.invalidateCompile(projectId);
     const result = await this.unwrap<ServerProjectLibraries>(
       this.http.post<ApiResult<ServerProjectLibraries>>(`${API.serverProjects}/${encodeURIComponent(projectId)}/libraries`, { name })
     );
@@ -819,6 +850,7 @@ export class ProjectService {
   }
 
   async removeServerProjectLibrary(name: string, projectId = this.currentProjectId): Promise<any[]> {
+    this.invalidateCompile(projectId);
     const encodedName = this.encodeLibraryNameForPath(name);
     const result = await this.unwrap<ServerProjectLibraries>(
       this.http.delete<ApiResult<ServerProjectLibraries>>(`${API.serverProjects}/${encodeURIComponent(projectId)}/libraries/${encodedName}`)
@@ -832,16 +864,34 @@ export class ProjectService {
   }
 
   async getServerBlockly(projectId = this.currentProjectId): Promise<any> {
-    const result = await this.unwrap<{ workspace: any }>(
-      this.http.get<ApiResult<{ workspace: any }>>(`${API.serverProjects}/${encodeURIComponent(projectId)}/blockly`)
+    this.ensureProjectContext(projectId, '读取工作区');
+    const session = { revision: '', pending: Promise.resolve() };
+    this.blocklySession = session;
+    const result = await this.unwrap<{ workspace: any; revision: string }>(
+      this.http.get(API.serverProjects + '/' + encodeURIComponent(projectId) + '/blockly')
     );
-    return result?.workspace || {};
+    if (session !== this.blocklySession || !result.revision) throw new Error('工作区版本无效，请重新打开项目');
+    session.revision = result.revision;
+    return result.workspace;
   }
 
   async saveServerBlockly(workspace: any, projectId = this.currentProjectId): Promise<void> {
-    await this.unwrap<void>(
-      this.http.put<ApiResult<void>>(`${API.serverProjects}/${encodeURIComponent(projectId)}/blockly`, { workspace })
-    );
+    const session = this.blocklySession;
+    if (!session?.revision) throw new Error('工作区尚未加载完成，请重新打开项目');
+    const snapshot = structuredClone(workspace);
+    const save = session.pending.then(async () => {
+      this.ensureProjectContext(projectId, '保存工作区');
+      if (session !== this.blocklySession) throw new Error('工作区已切换，取消保存');
+      const result = await this.unwrap<{ revision: string }>(
+        this.http.put(API.serverProjects + '/' + encodeURIComponent(projectId) + '/blockly',
+          { workspace: snapshot, revision: session.revision })
+      );
+      if (session !== this.blocklySession || !result.revision) throw new Error('工作区已变化，请重新加载');
+      if (session.revision !== result.revision) this.invalidateCompile(projectId);
+      session.revision = result.revision;
+    });
+    session.pending = save.catch(() => undefined);
+    await save;
   }
 
   async getServerBlocklyLibraryResources(
@@ -903,6 +953,7 @@ export class ProjectService {
   }
 
   async saveServerFile(path: string, content: string, projectId = this.currentProjectId, expectedContent?: string): Promise<void> {
+    this.invalidateCompile(projectId);
     const stableProjectId = this.requireProjectId(projectId, '保存项目文件');
     await this.unwrap<void>(
       this.http.put<ApiResult<void>>(`${API.serverProjects}/${encodeURIComponent(stableProjectId)}/files`, { path, content, expectedContent })
@@ -910,11 +961,13 @@ export class ProjectService {
   }
 
   async mutateAgentFile(projectId: string, request: object): Promise<ServerFileMutation> {
+    this.invalidateCompile(projectId);
     return this.unwrap<ServerFileMutation>(this.http.post(
       `${API.serverProjects}/${encodeURIComponent(projectId)}/files/agent`, request));
   }
 
   async createServerFile(path: string, directory: boolean, projectId = this.currentProjectId): Promise<ServerFileMutation> {
+    this.invalidateCompile(projectId);
     return this.unwrap<ServerFileMutation>(
       this.http.post<ApiResult<ServerFileMutation>>(
         `${API.serverProjects}/${encodeURIComponent(projectId)}/files`,
@@ -924,6 +977,7 @@ export class ProjectService {
   }
 
   async renameServerFile(path: string, newName: string, projectId = this.currentProjectId): Promise<ServerFileMutation> {
+    this.invalidateCompile(projectId);
     return this.unwrap<ServerFileMutation>(
       this.http.patch<ApiResult<ServerFileMutation>>(
         `${API.serverProjects}/${encodeURIComponent(projectId)}/files`,
@@ -933,6 +987,7 @@ export class ProjectService {
   }
 
   async deleteServerFile(path: string, projectId = this.currentProjectId): Promise<void> {
+    this.invalidateCompile(projectId);
     await this.unwrap<void>(
       this.http.delete<ApiResult<void>>(
         `${API.serverProjects}/${encodeURIComponent(projectId)}/files?path=${encodeURIComponent(path)}`
@@ -946,6 +1001,7 @@ export class ProjectService {
     overwrite = false,
     projectId = this.currentProjectId
   ): Promise<ServerFileMutation> {
+    this.invalidateCompile(projectId);
     const formData = new FormData();
     formData.append('parentPath', parentPath || '');
     formData.append('file', file, file.name);
@@ -966,6 +1022,7 @@ export class ProjectService {
     overwrite = false,
     projectId = this.currentProjectId
   ): Promise<ServerFileMutation[]> {
+    this.invalidateCompile(projectId);
     const formData = new FormData();
     formData.append('parentPath', parentPath || '');
     formData.append('directory', String(directory));
@@ -985,12 +1042,15 @@ export class ProjectService {
   }
 
   async convertServerProjectToProfessionalMode(code: string, projectId = this.currentProjectId): Promise<ServerProjectInfo> {
+    this.invalidateCompile(projectId);
     const projectInfo = await this.unwrap<ServerProjectInfo>(
       this.http.post<ApiResult<ServerProjectInfo>>(
         `${API.serverProjects}/${encodeURIComponent(projectId)}/professional-mode`,
-        { code: code || '' }
+        { code: code || '', revision: this.blocklySession?.revision }
       )
     );
+    this.ensureProjectContext(projectId, '切换专业模式');
+    this.blocklySession = undefined;
     this.currentProjectId = projectInfo.projectId;
     this.currentPackageData = projectInfo.packageJson || { name: projectInfo.name };
     this.serverProjectLibrariesCache.delete(projectId);
@@ -999,7 +1059,16 @@ export class ProjectService {
   }
 
   async compileServerProject(code?: string, projectId = this.currentProjectId): Promise<ServerCompileResult> {
-    const body = this.fullBuildProjects.has(projectId) ? { code, fullBuild: true } : { code };
+    const ticket = Symbol();
+    if (projectId === this.currentProjectId) {
+      this.invalidateCompile(projectId);
+      this.compileTicket = ticket;
+    }
+    const body = {
+      code,
+      ...(this.fullBuildProjects.has(projectId) ? { fullBuild: true } : {}),
+      ...(code && this.blocklySession ? { revision: this.blocklySession.revision } : {}),
+    };
     const result = await this.unwrap<ServerCompileResult>(
       this.http.post<ApiResult<ServerCompileResult>>(`${API.serverProjects}/${encodeURIComponent(projectId)}/compile`, body)
     );
@@ -1015,7 +1084,10 @@ export class ProjectService {
         console.warn('自动补库后刷新项目库列表失败:', error);
       }
     }
-    this.lastServerCompileResult = result;
+    if (projectId === this.currentProjectId && ticket === this.compileTicket) {
+      if (result.success && result.projectId !== projectId) throw new Error('编译结果与当前项目不匹配，请重新编译');
+      this.lastServerCompileResult = result;
+    }
     return result;
   }
 
