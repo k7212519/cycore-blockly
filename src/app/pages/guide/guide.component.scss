@@ -170,7 +170,10 @@
     background: linear-gradient(180deg, #0780cd, #0267b3);
     box-shadow: inset 0 1px 1px #ffffff40, 0 5px 12px #036eb726;
 
-    &:hover { box-shadow: inset 0 1px 1px #ffffff40, 0 7px 16px #036eb738; }
+    &:hover:enabled {
+      background: linear-gradient(180deg, #075ed4, #003fa6);
+      box-shadow: inset 0 1px 1px #ffffff40, 0 7px 16px #0055ce45;
+    }
   }
 
   &.import-project-btn i { color: var(--guide-accent); }
